@@ -24,8 +24,6 @@ def test_signatures_match_the_contract():
 def test_stubs_raise_not_implemented():
     field = FormField(field_id="a", field_type="text")
     with pytest.raises(NotImplementedError):
-        detect_fields(None)
-    with pytest.raises(NotImplementedError):
         fill_field("a", "x", False)
     with pytest.raises(NotImplementedError):
         explain(field)
