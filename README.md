@@ -136,7 +136,7 @@ pytest
 
 Si PowerShell refuse d'activer l'environnement : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
-Ces commandes seront validées et corrigées à la livraison de la Phase 1. Les fichiers `requirements.txt` et `.env.example` n'existent pas encore.
+Ces commandes seront validées et corrigées à la livraison de la Phase 1.
 
 ### Clé API
 
@@ -186,4 +186,3 @@ Pytest, sans dépendre d'une API payante pour les tests unitaires (les services 
 ## Licence
 
 À définir. Les licences des modèles utilisés (Oswald ASR, Qwen3-TTS Kreyòl, etc.) doivent être vérifiées avant toute redistribution.
-"# LangKreyolLa" 
