@@ -608,8 +608,12 @@ _PAYMENT = re.compile(
 _CAPTCHA = re.compile(r"captcha|g-recaptcha|h-captcha|cf-turnstile")
 
 
-def _is_legal(text: str | None) -> bool:
+def is_legal_text(text: str | None) -> bool:
+    """True if `text` looks like a legal agreement or declaration (en/fr)."""
     return bool(text) and bool(_LEGAL.search(_fold(text or "")))
+
+
+_is_legal = is_legal_text
 
 
 def _sensitive_restriction(

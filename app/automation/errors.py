@@ -24,5 +24,9 @@ class PageChangedError(AutomationError):
     """The page navigated away from the authorized address."""
 
 
+class FieldChangedError(AutomationError):
+    """The field on the page no longer matches what was detected."""
+
+
 class UnsupportedPageError(AutomationError):
     """The page cannot be analysed (unsupported address scheme, empty page...)."""
