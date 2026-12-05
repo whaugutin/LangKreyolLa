@@ -21,10 +21,13 @@ def test_signatures_match_the_contract():
     assert _params(interpret) == ["field", "response"]
 
 
+def test_fill_field_refuses_without_confirmation():
+    result = fill_field("a", "x", False)
+    assert result.success is False and "confirmed" in result.error
+
+
 def test_stubs_raise_not_implemented():
     field = FormField(field_id="a", field_type="text")
-    with pytest.raises(NotImplementedError):
-        fill_field("a", "x", False)
     with pytest.raises(NotImplementedError):
         explain(field)
     with pytest.raises(NotImplementedError):
