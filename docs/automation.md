@@ -1,6 +1,6 @@
-# Bloc navigateur : connexion et détection des champs
+# Bloc navigateur : connexion, détection et remplissage des champs
 
-Responsable : Membre 2. Code : `app/automation/`. Phase 2 terminée ; le remplissage (`fill_field`) arrive en Phase 7.
+Responsable : Membre 2. Code : `app/automation/`. Phases 2 (détection) et 7 (remplissage après confirmation).
 
 ## Prérequis
 
@@ -59,6 +59,51 @@ Chaque `DetectedField` ajoute au `FormField` :
 
 Les placeholders des listes (option vide ou désactivée, par exemple « -- Choisir -- ») ne sont pas proposés.
 
+## Remplissage après confirmation (Phase 7)
+
+```python
+from app.automation.form_filler import fill_field, set_active_session
+from app.automation.validator import FillRefused, plan_fill
+
+set_active_session(session)            # la session ouverte et autorisée ci-dessus
+
+# Aperçu pour le panneau de confirmation : ne remplit rien.
+try:
+    apercu = plan_fill(session.last_detection, "id:country", "haiti")
+    apercu.display_value               # "Haiti" : la valeur exacte qui sera insérée
+except FillRefused as refus:
+    str(refus)                         # raison du refus, à afficher
+
+# Après le « Oui » explicite de l'utilisateur :
+result = fill_field("id:country", "haiti", True)   # AutomationResult
+```
+
+`fill_field` ne lève jamais d'exception. Il renvoie toujours un `AutomationResult`. En cas d'échec, `error` explique la raison sans jamais citer la valeur de l'utilisateur.
+
+### Format des valeurs
+
+| Type | Valeur attendue |
+| --- | --- |
+| texte, zone de texte, e-mail, téléphone | Texte. Les espaces aux extrémités sont retirés. Une seule ligne, sauf pour la zone de texte. |
+| date | `AAAA-MM-JJ`, avec une date qui existe, dans les bornes `min` et `max` de la page |
+| nombre | Chiffres, avec `.` pour les décimales |
+| liste, boutons radio | Libellé d'une option (casse et accents ignorés) ou sa valeur HTML. Une valeur qui correspond à plusieurs options est refusée. |
+| case seule | Oui ou non : `true` / `false`, `oui` / `non`, `wi` / `non`, `yes` / `no`, `1` / `0` |
+| groupe de cases | Liste JSON (`["French", "English"]`) ou libellés séparés par `;`. Exactement ces cases sont cochées, les autres décochées. `[]` décoche tout. |
+
+### Garanties
+
+- **Confirmation** : tout ce qui n'est pas exactement `True` est refusé, y compris `"true"`, `1` ou `None`.
+- **Validateur** (`validator.py`) : il refuse, quoi que demande l'appelant, les cas suivants :
+  - un champ inconnu, non résolu, désactivé ou en lecture seule ;
+  - un mot de passe, un fichier, un paiement ou un CAPTCHA ;
+  - une case légale ;
+  - une valeur mal typée, ou absente des options proposées.
+- **Contrôle en direct** juste avant d'agir : le champ doit toujours avoir le même type d'élément et être visible et actif. Ses options ne doivent pas avoir changé, et une case ne doit pas avoir reçu entre-temps un texte légal. Sinon : « detect the form again ».
+- **Aucune fonction « cliquer ».** Les seules actions sont : `fill` (texte), `select_option` (liste) et `check` / `set_checked` (cases et radios). Playwright coche une case par un clic ciblé sur la case elle-même, après avoir vérifié qu'aucun autre élément ne la recouvre. Le bouton Envoyer n'est jamais visé.
+- **Garde-fou anti-soumission** : pendant toute l'opération (action, relecture, restauration), tout événement `submit` est annulé. Si la page tente une soumission, le résultat est un échec et l'ancienne valeur est restaurée.
+- **Relecture** : la valeur réellement présente dans la page est comparée à la valeur confirmée. Si elle diffère, si le navigateur la rejette (validation HTML) ou si la page change d'adresse, l'ancienne valeur est restaurée et le résultat est un échec.
+
 ## Limites connues (MVP)
 
 - Les `iframe` et le Shadow DOM ne sont pas analysés (avertissement `iframes_not_analysed`).
@@ -66,11 +111,14 @@ Les placeholders des listes (option vide ou désactivée, par exemple « -- Choi
 - Non pris en charge : `select multiple` et les types `time`, `datetime-local`, `month`, `week`, `color`, `range`.
 - La détection des cases légales et des champs de paiement repose sur des mots-clés anglais et français. Elle peut se tromper dans le sens prudent (par exemple « medical conditions » est traité comme une case légale). Elle n'autorise jamais rien.
 - Les messages de validation natifs du navigateur ne sont pas lus. Seuls les messages de la page liés par ARIA le sont.
+- Le garde-fou bloque les événements `submit` (y compris `requestSubmit()`). Un appel direct à `form.submit()`, qui ne déclenche pas d'événement, ne peut pas être bloqué : il est seulement détecté par le changement d'adresse.
+- Une soumission programmée par la page après la fin de l'opération (par exemple avec `setTimeout`) n'est pas couverte.
+- Les champs avec masque de saisie (une page qui reformate « 50937123456 » en « (509) 3712-3456 ») échouent à la relecture, car la valeur relue diffère. L'ancienne valeur est restaurée et l'utilisateur remplit ce champ lui-même.
 
 ## Tests
 
 ```powershell
-python -m pytest tests/unit/test_form_detector.py tests/integration -q
+python -m pytest tests/unit/test_form_detector.py tests/unit/test_validator.py tests/integration -q
 ```
 
 Les tests d'intégration lancent Chromium sans fenêtre. Si Chromium est absent, ils sont **ignorés avec la raison affichée**, jamais comptés comme réussis.
