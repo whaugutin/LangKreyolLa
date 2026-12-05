@@ -1,0 +1,15 @@
+.env
+.env.*
+!.env.example
+.venv/
+CLAUDE.local.md
+/models/
+*.gguf
+*.safetensors
+*.wav
+*.mp3
+*.webm
+*.ogg
+*.m4a
+__pycache__/
+.pytest_cache/
