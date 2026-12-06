@@ -17,10 +17,28 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
+# Views created by a test. Each one owns a worker thread: it is shut down and
+# deleted at the end of the test, never left to the garbage collector (which
+# could destroy it while another view waits for its own thread and abort Qt).
+_VIEWS: list[SessionView] = []
+
+
+@pytest.fixture(autouse=True)
+def _close_views(qapp):
+    yield
+    while _VIEWS:
+        view = _VIEWS.pop()
+        view.shutdown()
+        view.deleteLater()
+    qapp.processEvents()
+
+
 def _view(blocks_factory=None):
     stub = StubBlocks()
     blocks = blocks_factory(stub) if blocks_factory else stub.blocks()
-    return SessionView(Workflow(blocks, SessionManager().create())), stub
+    view = SessionView(Workflow(blocks, SessionManager().create()))
+    _VIEWS.append(view)
+    return view, stub
 
 
 def _settle(qapp, view):
