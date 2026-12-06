@@ -315,6 +315,28 @@ def test_page_trying_to_submit_is_blocked(en):
     assert value_of(en, "country") == ""
 
 
+def test_programmatic_form_submit_is_blocked(en):
+    """form.submit() fires no submit event: the guard must neutralize it too."""
+    js(en, """() => {
+        const form = document.getElementById('registration');
+        form.action = 'about:blank#submitted';
+        document.getElementById('country').addEventListener('change', () => form.submit());
+    }""")
+    url = en.current_url()
+    result = fill_field("id:country", "Canada", True)
+    assert not result.success and "submission was blocked" in result.error
+    assert en.current_url() == url
+    assert value_of(en, "country") == ""
+
+
+def test_guard_restores_the_page_submit_functions(en):
+    assert fill_field("id:full_name", "Ana", True).success
+    native = js(en, """() => [HTMLFormElement.prototype.submit, HTMLFormElement.prototype.requestSubmit]
+                         .every((f) => /\\[native code\\]/.test(Function.prototype.toString.call(f)))""")
+    assert native is True
+    assert js(en, "() => window.__langkreyollaGuard === undefined") is True
+
+
 def test_page_navigating_while_filling(en):
     target = (FORMS_DIR / "form_fr.html").as_uri()
     js(en, """(url) => document.getElementById('full_name').addEventListener('input',

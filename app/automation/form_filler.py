@@ -374,17 +374,22 @@ _RESTORE_SCRIPT = r"""
 }
 """
 
-# Cancels every form submission while a field is being filled.
+# Cancels every form submission while a field is being filled: the submit
+# event (buttons, Enter, requestSubmit) and the programmatic form.submit(),
+# which fires no event at all.
 _GUARD_INSTALL = r"""
 () => {
   if (window.__langkreyollaGuard) return;
-  const guard = { submits: 0 };
+  const proto = HTMLFormElement.prototype;
+  const guard = { submits: 0, submit: proto.submit, requestSubmit: proto.requestSubmit };
   guard.handler = (event) => {
     guard.submits += 1;
     event.preventDefault();
     event.stopImmediatePropagation();
   };
   window.addEventListener("submit", guard.handler, true);
+  proto.submit = function () { guard.submits += 1; };
+  proto.requestSubmit = function () { guard.submits += 1; };
   window.__langkreyollaGuard = guard;
 }
 """
@@ -398,6 +403,8 @@ _GUARD_REMOVE = r"""
   const guard = window.__langkreyollaGuard;
   if (!guard) return 0;
   window.removeEventListener("submit", guard.handler, true);
+  HTMLFormElement.prototype.submit = guard.submit;
+  HTMLFormElement.prototype.requestSubmit = guard.requestSubmit;
   delete window.__langkreyollaGuard;
   return guard.submits;
 }

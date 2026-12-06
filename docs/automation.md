@@ -34,7 +34,7 @@ with BrowserSession() as session:              # fenêtre visible par défaut
 - **Lecture seule.** La détection exécute un seul script qui lit le DOM : aucun clic, aucune saisie, aucun focus. Un test le vérifie en écoutant les événements `submit`, `click`, `input`, `change` et `focus`.
 - **Fil d'exécution dédié.** L'API synchrone de Playwright doit rester sur un seul fil. `BrowserSession` exécute tout sur son propre fil, donc elle peut être appelée depuis FastAPI.
 - **Texte de la page = donnée non fiable.** Les libellés sont nettoyés (espaces, caractères invisibles) et tronqués à 300 caractères. Seul le texte visible est lu : un `<span>` caché dans un libellé est ignoré. Ce texte n'est jamais exécuté.
-- **Champs invisibles ignorés** (`display:none`, `visibility:hidden`, opacité 0, hors écran, 1 px, `hidden`, `aria-hidden`, `inert`). Leur texte n'apparaît pas dans la sortie. Une case radio ou à cocher masquée dont l'étiquette est visible reste détectée.
+- **Champs invisibles ignorés** (`display:none`, `visibility:hidden`, opacité 0, hors page à gauche, à droite ou très loin en bas, 1 px, coupés par un conteneur `overflow:hidden`, `hidden`, `aria-hidden`, `inert`). Leur texte n'apparaît pas dans la sortie. Une case radio ou à cocher masquée dont l'étiquette est visible reste détectée.
 - **Adresses** : seules `http`, `https` et `file` sont acceptées. La sortie retire la requête, l'ancre, les identifiants et les dossiers locaux.
 
 ## Résultat de détection
@@ -46,7 +46,7 @@ Chaque `DetectedField` ajoute au `FormField` :
 | Attribut | Rôle |
 | --- | --- |
 | `resolved`, `unresolved_reason` | `False` si le champ ne peut pas être identifié de façon fiable : `no_label`, `no_stable_selector`, `ambiguous_selector`, `missing_option_label`. L'interface doit demander de l'aide à l'utilisateur. |
-| `restriction` | `password`, `file_upload`, `payment`, `captcha` (type `unsupported`) ou `legal_agreement` (la case reste une `checkbox`, mais l'utilisateur la coche lui-même). |
+| `restriction` | `password`, `file_upload`, `payment` (carte, compte bancaire, numéro de routage), `captcha`, `authentication` (codes de vérification ou à usage unique) : type `unsupported`. `legal_agreement` : case, radio ou liste qui accepte des conditions ou une déclaration, et champ de signature. Le champ garde son type, mais l'utilisateur le remplit lui-même. |
 | `disabled`, `readonly` | Champ affiché mais non remplissable. |
 | `locator` | Sélecteur stable : `css` (`#id` ou `[name=…]`, unicité vérifiée) ou `label` (texte exact de l'étiquette, unique dans la page). Jamais de coordonnées. |
 | `option_values` | Valeurs HTML alignées sur `field.options` (listes, radios, groupes de cases). |
@@ -101,7 +101,7 @@ result = fill_field("id:country", "haiti", True)   # AutomationResult
   - une valeur mal typée, ou absente des options proposées.
 - **Contrôle en direct** juste avant d'agir : le champ doit toujours avoir le même type d'élément et être visible et actif. Ses options ne doivent pas avoir changé, et une case ne doit pas avoir reçu entre-temps un texte légal. Sinon : « detect the form again ».
 - **Aucune fonction « cliquer ».** Les seules actions sont : `fill` (texte), `select_option` (liste) et `check` / `set_checked` (cases et radios). Playwright coche une case par un clic ciblé sur la case elle-même, après avoir vérifié qu'aucun autre élément ne la recouvre. Le bouton Envoyer n'est jamais visé.
-- **Garde-fou anti-soumission** : pendant toute l'opération (action, relecture, restauration), tout événement `submit` est annulé. Si la page tente une soumission, le résultat est un échec et l'ancienne valeur est restaurée.
+- **Garde-fou anti-soumission** : pendant toute l'opération (action, relecture, restauration), tout événement `submit` est annulé, et `form.submit()` et `form.requestSubmit()` sont neutralisés. Si la page tente une soumission, le résultat est un échec et l'ancienne valeur est restaurée.
 - **Relecture** : la valeur réellement présente dans la page est comparée à la valeur confirmée. Si elle diffère, si le navigateur la rejette (validation HTML) ou si la page change d'adresse, l'ancienne valeur est restaurée et le résultat est un échec.
 
 ## Limites connues (MVP)
@@ -111,7 +111,7 @@ result = fill_field("id:country", "haiti", True)   # AutomationResult
 - Non pris en charge : `select multiple` et les types `time`, `datetime-local`, `month`, `week`, `color`, `range`.
 - La détection des cases légales et des champs de paiement repose sur des mots-clés anglais et français. Elle peut se tromper dans le sens prudent (par exemple « medical conditions » est traité comme une case légale). Elle n'autorise jamais rien.
 - Les messages de validation natifs du navigateur ne sont pas lus. Seuls les messages de la page liés par ARIA le sont.
-- Le garde-fou bloque les événements `submit` (y compris `requestSubmit()`). Un appel direct à `form.submit()`, qui ne déclenche pas d'événement, ne peut pas être bloqué : il est seulement détecté par le changement d'adresse.
+- Le garde-fou bloque les événements `submit` et neutralise `form.submit()` et `form.requestSubmit()` pendant l'opération. Une page qui aurait gardé une copie de la fonction d'origine avant l'opération pourrait encore soumettre le formulaire : ce cas est détecté par le changement d'adresse et signalé comme un échec.
 - Une soumission programmée par la page après la fin de l'opération (par exemple avec `setTimeout`) n'est pas couverte.
 - Les champs avec masque de saisie (une page qui reformate « 50937123456 » en « (509) 3712-3456 ») échouent à la relecture, car la valeur relue diffère. L'ancienne valeur est restaurée et l'utilisateur remplit ce champ lui-même.
 
