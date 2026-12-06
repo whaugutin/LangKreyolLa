@@ -26,6 +26,10 @@ class LanguageModelUnavailableError(LanguageModelError):
     """The provider cannot be used (missing key, service down, disabled)."""
 
 
+class LanguageModelRateLimitError(LanguageModelUnavailableError):
+    """The provider refused the call because a usage limit was reached (HTTP 429)."""
+
+
 class LanguageModelTimeoutError(LanguageModelError):
     """The provider did not answer within the allowed time."""
 

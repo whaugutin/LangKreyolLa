@@ -5,7 +5,8 @@ Contract (do not change the signatures):
     interpret(field, response) -> InterpretedResponse
 
 The language model is chosen with `set_provider()`; `get_provider()` returns
-it. With no injected provider and no configured key, `get_provider()` raises
+it. Without an injected provider it uses the one configured in `.env`
+(Groq key, else Gemini key). With neither, `get_provider()` raises
 `LanguageModelUnavailableError`: nothing pretends to work. The UI can show
 `get_provider().is_cloud` to tell the user when text leaves the computer.
 
@@ -20,8 +21,9 @@ Pipeline of `interpret`:
 import logging
 
 from app.intelligence import messages
+from app.intelligence.cloud_providers import provider_from_settings
 from app.intelligence.kreyol_rules import apply_rules
-from app.intelligence.providers import LanguageModelProvider, LanguageModelUnavailableError
+from app.intelligence.providers import LanguageModelProvider
 from app.intelligence.response_manager import (
     ModelExplanation,
     contains_link,
@@ -38,21 +40,25 @@ from app.models.schemas import FieldType, FormField, InterpretedResponse
 
 logger = logging.getLogger("langkreyolla.intelligence.form_interpreter")
 
-_provider: LanguageModelProvider | None = None
+_provider: LanguageModelProvider | None = None  # injected with set_provider()
+_default: LanguageModelProvider | None = None  # built from .env on first use
 
 
 def set_provider(provider: LanguageModelProvider | None) -> None:
     """Use `provider` for every call; None goes back to the configured default."""
-    global _provider
+    global _provider, _default
     if provider is not None and not isinstance(provider, LanguageModelProvider):
         raise TypeError("provider must be a LanguageModelProvider")
     _provider = provider
+    _default = None  # re-read the settings next time
 
 
 def _default_provider() -> LanguageModelProvider:
-    raise LanguageModelUnavailableError(
-        "no language model configured: inject one with set_provider()"
-    )
+    """Build the configured provider once (Groq, else Gemini, else raise)."""
+    global _default
+    if _default is None:
+        _default = provider_from_settings()
+    return _default
 
 
 def get_provider() -> LanguageModelProvider:
