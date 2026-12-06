@@ -125,7 +125,10 @@ def test_textarea_accepts_several_lines():
     assert plan(detected(field_type=FieldType.TEXTAREA), "line one\nline two").text == "line one\nline two"
 
 
-@pytest.mark.parametrize(("value", "ok"), [("ana@example.org", True), ("ana@example", False), ("ana example.org", False), ("@x.org", False)])
+@pytest.mark.parametrize(
+    ("value", "ok"),
+    [("ana@example.org", True), ("ana@example", False), ("ana example.org", False), ("@x.org", False)],
+)
 def test_email(value, ok):
     field = detected(field_type=FieldType.EMAIL)
     if ok:
@@ -151,7 +154,9 @@ def test_date_bounds():
     assert "on or before" in refused(field, "2011-01-01")
 
 
-@pytest.mark.parametrize(("value", "ok"), [("42", True), ("-3.5", True), ("4,5", False), ("douz", False), ("1e5", False)])
+@pytest.mark.parametrize(
+    ("value", "ok"), [("42", True), ("-3.5", True), ("4,5", False), ("douz", False), ("1e5", False)]
+)
 def test_number(value, ok):
     field = detected(field_type=FieldType.NUMBER)
     if ok:
@@ -166,7 +171,10 @@ def test_number_bounds():
     assert "at least" in refused(field, "-1")
 
 
-@pytest.mark.parametrize(("value", "ok"), [("+509 3712 3456", True), ("(509) 37-12-34-56", True), ("12", False), ("call me", False)])
+@pytest.mark.parametrize(
+    ("value", "ok"),
+    [("+509 3712 3456", True), ("(509) 37-12-34-56", True), ("12", False), ("call me", False)],
+)
 def test_tel(value, ok):
     field = detected(field_type=FieldType.TEL)
     if ok:
@@ -230,7 +238,9 @@ def test_single_checkbox_needs_yes_or_no():
     assert "yes/no" in refused(detected(field_type=FieldType.CHECKBOX), "maybe")
 
 
-LANGUAGES = dict(field_type=FieldType.CHECKBOX, options=["Haitian Creole", "French", "English"], values=["ht", "fr", "en"])
+LANGUAGES = dict(
+    field_type=FieldType.CHECKBOX, options=["Haitian Creole", "French", "English"], values=["ht", "fr", "en"]
+)
 
 
 @pytest.mark.parametrize(
@@ -248,7 +258,7 @@ def test_checkbox_group(value, expected):
     assert result.action == "checkbox_group"
     assert result.dom_values == expected
     assert json.loads(result.display_value) == [
-        label for label, dom in zip(LANGUAGES["options"], LANGUAGES["values"]) if dom in expected
+        label for label, dom in zip(LANGUAGES["options"], LANGUAGES["values"], strict=True) if dom in expected
     ]
 
 

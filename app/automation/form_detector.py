@@ -843,8 +843,8 @@ _EXTRACT_SCRIPT = r"""
   }
 
   const frames = Array.from(document.querySelectorAll("iframe"));
-  const captchaFrames = frames.some((f) =>
-    /captcha|recaptcha|hcaptcha|turnstile/i.test((f.getAttribute("src") || "") + " " + (f.getAttribute("title") || "")));
+  const captchaFrames = frames.some((f) => /captcha|recaptcha|hcaptcha|turnstile/i.test(
+    (f.getAttribute("src") || "") + " " + (f.getAttribute("title") || "")));
 
   return {
     url: location.href,
