@@ -12,6 +12,7 @@ import os
 import sys
 from pathlib import Path
 
+from PySide6.QtCore import QElapsedTimer, QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 from app.api.server import build_server, start_in_thread, wait_until_started
@@ -20,6 +21,7 @@ from app.config import get_settings
 from app.interface.browser_panel import AssistantView
 from app.interface.dashboard import Dashboard
 from app.interface.session_view import SessionView
+from app.interface.splash import MIN_VISIBLE_MS, build_splash
 from app.interface.voice_panel import VoiceController
 from app.logging_config import setup_logging
 from app.orchestrator.agent import Agent
@@ -62,6 +64,11 @@ def main() -> int:
     use_stub = "--stub" in sys.argv
 
     app = QApplication(sys.argv)
+    splash = build_splash()
+    splash.show()
+    shown_for = QElapsedTimer()
+    shown_for.start()
+    app.processEvents()
 
     server = build_server(settings)
     thread = start_in_thread(server)
@@ -70,6 +77,7 @@ def main() -> int:
         logger.error("backend failed to start on %s", settings.backend_url)
         server.should_exit = True
         thread.join(timeout=2)
+        splash.close()
         if os.environ.get("QT_QPA_PLATFORM") != "offscreen":
             QMessageBox.critical(
                 None,
@@ -127,6 +135,8 @@ def main() -> int:
         banner=STUB_BANNER if use_stub else None,
     )
     window.show()
+    remaining = max(0, MIN_VISIBLE_MS - shown_for.elapsed())
+    QTimer.singleShot(remaining, lambda: splash.finish(window))
     code = app.exec()
 
     if controller is not None:
