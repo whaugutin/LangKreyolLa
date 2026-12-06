@@ -9,9 +9,10 @@ description = "LangKreyolLa - assistant multimodal pour remplir des formulaires 
 requires-python = ">=3.12,<3.13"
 
 [project.optional-dependencies]
-# Synthèse vocale locale (Fatiman-TTS-v1). Installe aussi torch (CPU).
+# Voix locale : synthèse (Fatiman-TTS-v1, installe aussi torch CPU) et
+# enregistrement du micro pour la reconnaissance vocale (Oswald-ASR).
 # pip install -e ".[voice]"
-voice = ["pocket-tts==3.3.0"]
+voice = ["pocket-tts==3.3.0", "sounddevice==0.5.6"]
 
 [tool.setuptools.packages.find]
 include = ["app*"]
