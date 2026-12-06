@@ -23,9 +23,17 @@ import logging
 from typing import Any
 
 from app.automation.browser import BrowserSession
-from app.automation.errors import AutomationError, BrowserDisconnectedError, FieldChangedError
+from app.automation.errors import (
+    AutomationError,
+    BrowserDisconnectedError,
+    BrowserNotStartedError,
+    FieldChangedError,
+    PageChangedError,
+    PageNotAuthorizedError,
+    UnsupportedPageError,
+)
 from app.automation.form_detector import DetectedField, legal_restriction
-from app.automation.validator import FillPlan, FillRefused, validate_fill
+from app.automation.validator import LEGAL_REFUSAL, FillPlan, FillRefused, validate_fill
 from app.models.schemas import AutomationResult, FieldType
 
 logger = logging.getLogger(__name__)
@@ -58,7 +66,7 @@ class FormFiller:
         try:
             if confirmed is True and not self._session.is_running:
                 raise BrowserDisconnectedError(
-                    "the browser was closed or is not started; start a new session"
+                    "le navigateur est fermé ou pas encore ouvert ; ouvrez le formulaire"
                 )
             plan = validate_fill(self._session.last_detection, field_id, value, confirmed)
             detection = self._session.last_detection
@@ -71,7 +79,7 @@ class FormFiller:
         except FillRefused as exc:
             result = AutomationResult(field_id=result_id, success=False, error=str(exc))
         except AutomationError as exc:
-            result = AutomationResult(field_id=result_id, success=False, error=str(exc))
+            result = AutomationResult(field_id=result_id, success=False, error=french_error(exc))
         except Exception as exc:  # noqa: BLE001 - the contract returns a result
             result = AutomationResult(
                 field_id=result_id, success=False, error=_describe_browser_error(exc)
@@ -80,6 +88,32 @@ class FormFiller:
             "fill %s: %s", result.field_id, "verified" if result.success else "not filled"
         )
         return result
+
+
+_FRENCH_ERRORS: list[tuple[type[AutomationError], str]] = [
+    (BrowserNotStartedError, "aucun formulaire n'est ouvert ; ouvrez-le puis autorisez-le"),
+    (BrowserDisconnectedError, "le navigateur est fermé ou déconnecté ; rouvrez le formulaire"),
+    (PageNotAuthorizedError, "la page n'est pas autorisée ; autorisez-la d'abord"),
+    (
+        PageChangedError,
+        "la page a changé depuis son autorisation ; autorisez-la de nouveau puis relancez l'analyse",
+    ),
+    (UnsupportedPageError, "cette page n'est pas prise en charge"),
+]
+
+
+def french_error(exc: AutomationError) -> str:
+    """The message shown to the user for a browser error, in French.
+
+    The session's own exception texts stay in English for the logs; the
+    filler's own FieldChangedError messages are already written in French.
+    """
+    if isinstance(exc, FieldChangedError):
+        return str(exc)
+    for kind, message in _FRENCH_ERRORS:
+        if isinstance(exc, kind):
+            return message
+    return "le navigateur n'a pas répondu à temps ou a signalé une erreur ; réessayez"
 
 
 # --------------------------------------------------------------------------
@@ -107,13 +141,13 @@ def fill_field(field_id: str, value: str, confirmed: bool) -> AutomationResult:
         return AutomationResult(
             field_id=result_id,
             success=False,
-            error="refused: the user has not explicitly confirmed this value",
+            error="refusé : cette valeur n'a pas été confirmée explicitement par l'utilisateur (confirmed=True requis)",
         )
     if _active_filler is None:
         return AutomationResult(
             field_id=result_id,
             success=False,
-            error="no authorized browser session; open and authorize a page first",
+            error="aucune page autorisée : ouvrez le formulaire puis autorisez-le",
         )
     return _active_filler.fill(field_id, value, confirmed)
 
@@ -132,7 +166,7 @@ def _execute(page: Any, detected: DetectedField, plan: FillPlan) -> AutomationRe
     navigated = AutomationResult(
         field_id=field_id,
         success=False,
-        error="the page navigated while the field was being filled; check the form",
+        error="la page a changé d'adresse pendant le remplissage ; vérifiez le formulaire",
     )
     url_before = page.url
     page.evaluate(_GUARD_INSTALL)
@@ -144,17 +178,17 @@ def _execute(page: Any, detected: DetectedField, plan: FillPlan) -> AutomationRe
             return navigated
         after = _inspect(locator)
         if len(after) != len(before):
-            problem: str | None = "the field changed on the page while it was being filled"
+            problem: str | None = "le champ a changé sur la page pendant le remplissage"
         else:
             problem = _verify(plan, detected, after)
         if problem is None and _guard_count(page):
-            problem = "the page tried to submit the form; the submission was blocked"
+            problem = "la page a tenté d'envoyer le formulaire ; l'envoi a été bloqué"
         if problem is not None:
             _restore(locator, before)
             return AutomationResult(
                 field_id=field_id,
                 success=False,
-                error=problem + "; the previous value was restored",
+                error=problem + " ; l'ancienne valeur a été remise",
             )
         return AutomationResult(
             field_id=field_id, success=True, inserted_value=_read_display(plan, detected, after)
@@ -188,7 +222,7 @@ def _inspect(locator: Any) -> list[dict[str, Any]]:
 def _check_live(detected: DetectedField, plan: FillPlan, state: list[dict[str, Any]]) -> None:
     """The page must still contain exactly the field that was detected."""
     changed = FieldChangedError(
-        "the field changed on the page since detection; detect the form again"
+        "le champ a changé sur la page depuis l'analyse ; relancez l'analyse du formulaire"
     )
     if len(state) != _expected_count(detected):
         raise changed
@@ -197,17 +231,14 @@ def _check_live(detected: DetectedField, plan: FillPlan, state: list[dict[str, A
         if element["tag"] != tag or element["type"] not in types:
             raise changed
         if element["disabled"]:
-            raise FieldChangedError("the field is now disabled on the page")
+            raise FieldChangedError("le champ est maintenant désactivé sur la page")
         if element["readonly"] and plan.action == "text":
-            raise FieldChangedError("the field is now read-only on the page")
+            raise FieldChangedError("le champ est maintenant en lecture seule sur la page")
         if not element["visible"]:
-            raise FieldChangedError("the field is no longer visible on the page")
+            raise FieldChangedError("le champ n'est plus visible sur la page")
         live_texts = [element["labelText"], *(o["text"] for o in element["options"] or [])]
         if legal_restriction(detected.field.field_type, live_texts) is not None:
-            raise FillRefused(
-                "refused: legal agreements, declarations and signatures are never completed "
-                "on the user's behalf; the user must do it themselves"
-            )
+            raise FillRefused(LEGAL_REFUSAL)
 
     if plan.action in ("radio", "checkbox_group"):
         if [element["value"] for element in state] != list(detected.option_values or []):
@@ -237,13 +268,13 @@ def _act(locator: Any, plan: FillPlan, detected: DetectedField) -> None:
 
 def _verify(plan: FillPlan, detected: DetectedField, after: list[dict[str, Any]]) -> str | None:
     """Compare what the page really contains with what was asked."""
-    mismatch = "the value read back from the page differs from the confirmed value"
+    mismatch = "la valeur relue dans la page diffère de la valeur confirmée"
     match plan.action:
         case "text":
             if after[0]["value"] != plan.text:
                 return mismatch
             if not after[0]["valid"]:
-                return "the page rejected the value (browser validation)"
+                return "la page a rejeté la valeur (validation du navigateur)"
         case "select":
             if after[0]["value"] != plan.dom_values[0]:
                 return mismatch
@@ -299,14 +330,14 @@ def _describe_browser_error(exc: Exception) -> str:
     from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
     if isinstance(exc, PlaywrightTimeoutError):
-        return "the field did not respond in time (hidden, covered or disabled); fill it manually"
+        return "le champ n'a pas répondu à temps (caché, recouvert ou désactivé) ; remplissez-le vous-même"
     message = str(exc).lower()
     if isinstance(exc, PlaywrightError) and (
         "context was destroyed" in message or "navigat" in message
     ):
-        return "the page navigated while the field was being filled; check the form"
+        return "la page a changé d'adresse pendant le remplissage ; vérifiez le formulaire"
     logger.warning("unexpected browser error during fill: %s", type(exc).__name__)
-    return f"unexpected browser error ({type(exc).__name__}); the field was not filled"
+    return f"erreur inattendue du navigateur ({type(exc).__name__}) ; le champ n'a pas été rempli"
 
 
 # --------------------------------------------------------------------------

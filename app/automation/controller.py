@@ -21,7 +21,7 @@ from typing import Any
 
 from app.automation.browser import BrowserSession
 from app.automation.errors import BrowserNotStartedError
-from app.automation.form_detector import DetectedField
+from app.automation.form_detector import DetectedField, Restriction
 from app.automation.form_filler import set_active_session
 from app.automation.validator import plan_fill
 from app.models.schemas import FieldType, FormField
@@ -43,6 +43,29 @@ def workflow_field(detected: DetectedField) -> FormField:
     if detected.fillable:
         return detected.field
     return detected.field.model_copy(update={"field_type": FieldType.UNSUPPORTED})
+
+
+_RESTRICTION_REASONS = {
+    Restriction.PASSWORD: "mot de passe",
+    Restriction.FILE_UPLOAD: "fichier à téléverser",
+    Restriction.PAYMENT: "paiement ou données bancaires",
+    Restriction.CAPTCHA: "CAPTCHA",
+    Restriction.AUTHENTICATION: "code de vérification",
+    Restriction.LEGAL_AGREEMENT: "conditions, déclaration ou signature",
+}
+
+
+def skip_reason(detected: DetectedField) -> str:
+    """Short French reason why the user must fill this field themselves."""
+    if detected.restriction is not None:
+        return _RESTRICTION_REASONS[detected.restriction]
+    if not detected.resolved:
+        return "champ non identifié de façon fiable"
+    if detected.disabled:
+        return "champ désactivé"
+    if detected.readonly:
+        return "champ en lecture seule"
+    return "type de champ non pris en charge"
 
 
 class BrowserController:
@@ -142,6 +165,13 @@ class BrowserController:
         """
         session = self._require()
         return plan_fill(session.last_detection, field_id, value).display_value
+
+    def skip_reason(self, field_id: str) -> str | None:
+        """Why the assistant leaves this field to the user, in French (None if unknown)."""
+        session = self._session
+        detection = session.last_detection if session is not None else None
+        detected = detection.get(field_id) if detection is not None else None
+        return skip_reason(detected) if detected is not None else None
 
     def _require(self) -> BrowserSession:
         if self._session is None or not self._session.is_running:

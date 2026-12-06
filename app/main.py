@@ -52,7 +52,9 @@ def main() -> int:
             preview=controller.preview,
         )
     workflow = Agent(blocks).start()
-    view: QWidget = SessionView(workflow)
+    view: QWidget = SessionView(
+        workflow, skip_reason=controller.skip_reason if controller is not None else None
+    )
     if controller is not None:
         view = AssistantView(controller, view)
     window = Dashboard(
