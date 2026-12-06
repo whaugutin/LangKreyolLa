@@ -1,8 +1,21 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "langkreyolla"
 version = "0.1.0"
 description = "LangKreyolLa - assistant multimodal pour remplir des formulaires en kreyòl ayisyen."
 requires-python = ">=3.12,<3.13"
+
+[project.optional-dependencies]
+# Voix locale : synthèse (Fatiman-TTS-v1, installe aussi torch CPU) et
+# enregistrement du micro pour la reconnaissance vocale (Oswald-ASR).
+# pip install -e ".[voice]"
+voice = ["pocket-tts==3.3.0", "sounddevice==0.5.6"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

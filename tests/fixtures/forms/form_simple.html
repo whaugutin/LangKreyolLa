@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fiche de renseignements (formulaire de test simple)</title>
+  <style>
+    :root {
+      --ink: #12312b;
+      --muted: #56685f;
+      --line: #d8e2dd;
+      --field: #c2d0c9;
+      --bg: #eef3f1;
+      --card: #ffffff;
+      --brand: #0f6b52;
+      --brand-dark: #0b5340;
+      --focus: #0f8a68;
+      --warn-bg: #fff7e6;
+      --warn-line: #f0d49a;
+      --warn-ink: #6b4100;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    }
+    .bandeau { background: var(--brand); color: #fff; }
+    .bandeau-inner {
+      max-width: 640px; margin: 0 auto; padding: 18px 24px;
+      display: flex; align-items: center; gap: 14px;
+    }
+    .sceau {
+      width: 42px; height: 42px; border-radius: 50%; flex: none;
+      border: 2px solid rgba(255, 255, 255, .7);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 15px;
+    }
+    .bandeau-titre { font-size: 15px; font-weight: 600; }
+    .bandeau-sous { font-size: 13px; opacity: .85; }
+    .note-demo {
+      max-width: 592px; margin: 20px auto 0; padding: 10px 16px;
+      background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 10px;
+      color: var(--warn-ink); font-size: 14px;
+    }
+    main { max-width: 640px; margin: 0 auto; padding: 20px 24px 48px; }
+    .carte {
+      background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+      padding: 32px 36px; box-shadow: 0 1px 2px rgba(18, 49, 43, .05), 0 8px 24px rgba(18, 49, 43, .04);
+    }
+    h1 { margin: 0 0 6px; font-size: 28px; line-height: 1.2; letter-spacing: -.01em; }
+    .intro { margin: 0 0 8px; color: var(--muted); }
+    .obligatoire { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
+    .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+    .row { margin-bottom: 20px; }
+    .row > label { display: block; margin: 0 0 6px; font-weight: 600; font-size: 15px; }
+    input, select {
+      width: 100%; min-height: 46px; padding: 10px 14px;
+      border: 1px solid var(--field); border-radius: 10px; background: #fff;
+      font: inherit; color: var(--ink);
+      transition: border-color .15s, box-shadow .15s;
+    }
+    input::placeholder { color: #7b8a83; }
+    input:focus, select:focus {
+      outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px rgba(15, 138, 104, .18);
+    }
+    .actions {
+      margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+    }
+    button[type="submit"] {
+      min-height: 48px; padding: 0 28px; border: 0; border-radius: 10px;
+      background: var(--brand); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+    }
+    button[type="submit"]:hover { background: var(--brand-dark); }
+    button[type="submit"]:focus-visible { outline: 3px solid rgba(15, 138, 104, .35); outline-offset: 2px; }
+    #etat { margin: 0; color: var(--muted); font-size: 14px; }
+    @media (max-width: 560px) {
+      .deux { grid-template-columns: 1fr; }
+      .carte { padding: 22px 18px; border-radius: 12px; }
+      main { padding: 16px 12px 32px; }
+      h1 { font-size: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Formulaire de test LangKreyolLa (version simple). Données fictives uniquement. Ne jamais soumettre. -->
+  <header class="bandeau">
+    <div class="bandeau-inner">
+      <div class="sceau" aria-hidden="true">SA</div>
+      <div>
+        <div class="bandeau-titre">Service d'accueil</div>
+        <div class="bandeau-sous">Organisme fictif · formulaire de test pour LangKreyolLa</div>
+      </div>
+    </div>
+  </header>
+  <p class="note-demo">Formulaire de démonstration. Utilisez uniquement des données fictives. L'envoi est désactivé.</p>
+
+  <main>
+    <div class="carte">
+      <h1>Fiche de renseignements</h1>
+      <p class="intro">Quelques informations pour préparer votre dossier.</p>
+      <p class="obligatoire">Les champs marqués * sont obligatoires.</p>
+
+      <form id="fiche" action="/ne-doit-jamais-etre-appele" method="post"
+            onsubmit="event.preventDefault(); document.getElementById('etat').textContent = 'L\'envoi est désactivé sur ce formulaire de test.';">
+
+        <div class="deux">
+          <div class="row">
+            <label for="nom">Nom *</label>
+            <input type="text" id="nom" name="nom" required autocomplete="family-name">
+          </div>
+          <div class="row">
+            <label for="prenom">Prénom *</label>
+            <input type="text" id="prenom" name="prenom" required autocomplete="given-name">
+          </div>
+        </div>
+
+        <div class="row">
+          <label for="telephone">Téléphone</label>
+          <input type="tel" id="telephone" name="telephone" placeholder="ex. +509 3712 3456" autocomplete="tel">
+        </div>
+
+        <div class="row">
+          <label for="date_naissance">Date de naissance *</label>
+          <input type="date" id="date_naissance" name="date_naissance" required>
+        </div>
+
+        <div class="row">
+          <label for="pays">Pays de résidence *</label>
+          <select id="pays" name="pays" required>
+            <option value="" disabled selected>Choisissez un pays</option>
+            <option value="HT">Haïti</option>
+            <option value="DO">République dominicaine</option>
+            <option value="US">États-Unis</option>
+            <option value="CA">Canada</option>
+            <option value="FR">France</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <label for="occupation">Occupation</label>
+          <input type="text" id="occupation" name="occupation" placeholder="ex. étudiant, commerçant, infirmière…">
+        </div>
+
+        <div class="actions">
+          <button type="submit" id="bouton_envoyer">Envoyer</button>
+          <p id="etat" role="status"></p>
+        </div>
+      </form>
+    </div>
+  </main>
+</body>
+</html>

@@ -29,7 +29,10 @@ from app.interface.theme import icon, primary, set_tone
 from app.orchestrator.workflow import describe_error
 
 FORMS_DIR = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "forms"
-TEST_FORMS = [FORMS_DIR / "form_en.html", FORMS_DIR / "form_fr.html"]
+# Selected by default in the panel. The user opens it with a click: the
+# assistant never opens a page by itself.
+DEFAULT_FORM = FORMS_DIR / "form_simple.html"
+TEST_FORMS = [DEFAULT_FORM, FORMS_DIR / "form_en.html", FORMS_DIR / "form_fr.html"]
 
 STATUS_CLOSED = "Navigateur : fermé. Ouvrez un formulaire."
 STATUS_WORKING = "Navigateur : en cours…"

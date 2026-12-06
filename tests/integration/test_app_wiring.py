@@ -104,6 +104,76 @@ def test_full_text_workflow_on_the_english_form(controller):
     }
 
 
+def test_simple_form_is_fully_filled(controller):
+    controller.open(str(FORMS_DIR / "form_simple.html"))
+    controller.authorize()
+    wf = make_workflow(controller)
+    assert wf.observe(None).ok
+    assert [(f.field_id, f.label, f.field_type.value, f.required) for f in wf.fields] == [
+        ("id:nom", "Nom", "text", True),
+        ("id:prenom", "Prénom", "text", True),
+        ("id:telephone", "Téléphone", "tel", False),
+        ("id:date_naissance", "Date de naissance", "date", True),
+        ("id:pays", "Pays de résidence", "select", True),
+        ("id:occupation", "Occupation", "text", False),
+    ]
+    assert wf.skipped == []
+    assert wf.state.form_language == "fr"
+
+    answers = {
+        "id:nom": ("Pierre", "Pierre"),
+        "id:prenom": ("Ana", "Ana"),
+        "id:telephone": ("+509 3712 3456", "+509 3712 3456"),
+        "id:date_naissance": ("1990-05-17", "1990-05-17"),
+        "id:pays": ("haiti", "Haïti"),
+        "id:occupation": ("Étudiante en informatique", "Étudiante en informatique"),
+    }
+    while wf.current_field is not None:
+        field_id = wf.current_field.field_id
+        answer, shown = answers[field_id]
+        assert wf.explain_current().ok
+        step = wf.submit_answer(answer)
+        assert step.ok and step.proposal.proposed_value == shown, step.message
+        assert wf.confirm(field_id).ok
+    assert wf.state.current_status is SessionStatus.COMPLETED
+
+    values = page_js(controller, """() => ({
+        nom: document.getElementById('nom').value,
+        prenom: document.getElementById('prenom').value,
+        pays: document.getElementById('pays').value,
+        date: document.getElementById('date_naissance').value,
+        etat: document.getElementById('etat').textContent,
+    })""")
+    assert values == {"nom": "Pierre", "prenom": "Ana", "pays": "HT", "date": "1990-05-17", "etat": ""}
+
+
+def test_panel_offers_the_three_test_forms():
+    from app.interface.browser_panel import DEFAULT_FORM, TEST_FORMS
+
+    assert [form.name for form in TEST_FORMS] == ["form_simple.html", "form_en.html", "form_fr.html"]
+    assert TEST_FORMS[0] == DEFAULT_FORM
+    assert all(form.is_file() for form in TEST_FORMS)
+
+
+def test_nothing_opens_until_the_user_clicks(controller, qapp):
+    """The assistant never opens a page by itself: the simple form is only preselected."""
+    from app.interface import browser_panel as ui
+
+    asked = []
+    panel = ui.BrowserPanel(controller, ask_permission=lambda _w, url: asked.append(url) or True)
+    try:
+        settle(panel, qapp)
+        assert not controller.is_running
+        assert asked == []
+        assert panel.url_input.currentText() == str(ui.DEFAULT_FORM)
+        panel.open_form()  # the user's click
+        settle(panel, qapp)
+        assert asked == ["file:///…/form_simple.html"]
+    finally:
+        panel.shutdown()
+        panel.deleteLater()
+
+
 def test_french_form_proposals_use_the_form_words(controller):
     controller.open(str(FORMS_DIR / "form_fr.html"))
     controller.authorize()

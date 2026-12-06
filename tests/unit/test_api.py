@@ -38,3 +38,14 @@ def test_unknown_route_is_404():
 def test_server_binds_to_loopback_only():
     server = build_server(Settings(_env_file=None))
     assert server.config.host == "127.0.0.1"
+
+def test_status_reports_the_real_microphone_state():
+    from app.speech.recorder import microphone
+
+    client = _client()
+    microphone.set(True)
+    try:
+        assert client.get("/status").json()["microphone_active"] is True
+    finally:
+        microphone.set(False)
+    assert client.get("/status").json()["microphone_active"] is False
