@@ -228,6 +228,20 @@ class PocketTtsProvider(SpeechSynthesisProvider):
             round(self.last_load_seconds * 1000),
         )
 
+    def load(self) -> None:
+        """Load the model now (for example in the background at startup).
+
+        Raises:
+            SpeechSynthesisBusyError: a synthesis is running.
+            SpeechSynthesisUnavailableError: package, model or voice missing.
+        """
+        if not self._lock.acquire(blocking=False):
+            raise SpeechSynthesisBusyError(f"{self.name}: a synthesis is already running")
+        try:
+            self._ensure_loaded()
+        finally:
+            self._lock.release()
+
     def stop(self) -> None:
         """Ask the running synthesis to end early (no effect if none runs)."""
         self._stop.set()

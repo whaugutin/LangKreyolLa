@@ -18,10 +18,14 @@ from app.config import get_settings
 from app.interface.browser_panel import AssistantView
 from app.interface.dashboard import Dashboard
 from app.interface.session_view import SessionView
+from app.interface.voice_panel import VoiceController
 from app.logging_config import setup_logging
 from app.orchestrator.agent import Agent
 from app.orchestrator.stubs import StubBlocks
 from app.orchestrator.workflow import Blocks
+from app.speech import player
+from app.speech.synthesizer import Speaker
+from app.speech.synthesizer import provider_from_settings as tts_from_settings
 
 STUB_BANNER = "MODE BOUCHON : données fictives, aucun navigateur, aucun modèle."
 
@@ -65,9 +69,20 @@ def main() -> int:
             preview=controller.preview,
         )
     workflow = Agent(blocks).start()
-    view: QWidget = SessionView(
-        workflow, skip_reason=controller.skip_reason if controller is not None else None
+    # Local Kreyòl voice (optional): never blocks startup, text always shown.
+    tts = tts_from_settings(settings)
+    voice = VoiceController(Speaker(tts, player.play_wav, stop_playback=player.stop))
+    if voice.available:
+        logger.info("voice output available: provider=%s cloud=%s", tts.name, tts.is_cloud)
+        voice.preload()
+    else:
+        logger.info("voice output unavailable: %s", tts.unavailable_reason())
+    session_view = SessionView(
+        workflow,
+        skip_reason=controller.skip_reason if controller is not None else None,
+        voice=voice,
     )
+    view: QWidget = session_view
     if controller is not None:
         view = AssistantView(controller, view)
     window = Dashboard(

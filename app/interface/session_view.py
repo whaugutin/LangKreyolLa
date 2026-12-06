@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from app.interface.confirmation_panel import ConfirmationPanel
 from app.interface.theme import DOT_CURRENT, DOT_DONE, DOT_TODO, MUTED, icon, pad, primary, set_flag, set_tone
+from app.interface.voice_panel import LISTEN_TIP, UNAVAILABLE_TIP, VoiceController
 from app.interface.workers import Worker
 from app.models.schemas import FieldType, FormField, SessionStatus
 from app.orchestrator.workflow import StepResult, Workflow
@@ -89,9 +90,11 @@ class SessionView(QWidget):
         page_provider: Callable[[], Any] | None = None,
         parent: QWidget | None = None,
         skip_reason: Callable[[str], str | None] | None = None,
+        voice: VoiceController | None = None,
     ) -> None:
         super().__init__(parent)
         self._wf = workflow
+        self._voice = voice
         self._page_provider = page_provider or (lambda: None)
         self._skip_reason = skip_reason or (lambda _field_id: None)
         self._busy = False
@@ -205,6 +208,10 @@ class SessionView(QWidget):
         self.skip_button.clicked.connect(self._skip)
         self.confirmation.confirm_requested.connect(self._confirm)
         self.confirmation.reject_requested.connect(self._reject)
+        self.listen_button.clicked.connect(self._listen)
+        if voice is not None:
+            voice.started.connect(self._render_listen)
+            voice.finished.connect(self._on_voice_finished)
         self._render()
 
     # -- actions ---------------------------------------------------------
@@ -242,11 +249,43 @@ class SessionView(QWidget):
         self._success = ""
         self._run(lambda: self._wf.reject(field_id))
 
+    # -- voice -------------------------------------------------------------
+
+    def _listen(self) -> None:
+        """Speak the explanation shown on screen, or stop if already speaking."""
+        if self._voice is None:
+            return
+        if self._voice.speaking:
+            self._voice.stop()
+            return
+        self._voice.speak(self._wf.explanation or "")
+
+    def _on_voice_finished(self, result: object) -> None:
+        message = getattr(result, "message", None)
+        if not getattr(result, "ok", False) and message:
+            self._show_message(message, "info")
+        self._render_listen()
+
+    def _render_listen(self) -> None:
+        voice = self._voice
+        available = voice is not None and voice.available
+        has_text = bool(self._wf.explanation) and not self.explain_box.isHidden()
+        speaking = voice is not None and voice.speaking
+        self.listen_button.setText("Arrêter" if speaking else "Écouter")
+        self.listen_button.setEnabled(available and (has_text or speaking))
+        tip = LISTEN_TIP if available else UNAVAILABLE_TIP
+        self.listen_button.setToolTip(tip)
+        self.listen_button.setAccessibleName(
+            "Arrêter la lecture" if speaking else ("Écouter l'explication" if available else tip)
+        )
+
     # -- threading -------------------------------------------------------
 
     def _run(self, fn: Callable[[], StepResult], then_explain: bool = False) -> None:
         if self._busy:
             return
+        if self._voice is not None and self._voice.speaking:
+            self._voice.stop()  # a new action interrupts the reading
         self._busy = True
         self._then_explain = then_explain
         for control in (
@@ -295,6 +334,8 @@ class SessionView(QWidget):
         self._pool.waitForDone(timeout_ms)
 
     def shutdown(self) -> None:
+        if self._voice is not None:
+            self._voice.shutdown()
         if self._pool.waitForDone(3000):
             self._keep.clear()
 
@@ -370,6 +411,7 @@ class SessionView(QWidget):
         else:
             self._show_message("", "info")
 
+        self._render_listen()
         skipped = skipped_text(wf.skipped_fields, self._skip_reason)
         self.skipped_label.setText(skipped)
         self.skipped_label.setVisible(bool(skipped))
