@@ -90,6 +90,8 @@ if not result.ok:
   | Synthèse complète | 4,5 s pour 2,4 s d'audio ; 7,3 s pour 4,2 s d'audio |
   | `Speaker.speak` (synthèse + lecture) | 8,1 s pour une question courte |
 
+  Essai de `quantize=True` (int8) de pocket-tts, même poste, même texte : synthèse 2,2 s pour 2,1 s d'audio, contre 4,8 s pour 2,2 s sans quantification. Le gain est donc proche du temps réel. En revanche, le chargement passe de 5,0 s à 9,3 s, et la RAM ne change pas (≈ 1,7 Gio, pic 2,9 Gio). **La qualité de la voix quantifiée n'a pas été écoutée par un humain** : l'option n'est donc pas activée. Les fichiers d'essai sont dans le dossier temporaire de session (`quant0_*.wav`, `quant1_*.wav`).
+
   La synthèse est **plus lente que le temps réel** sur ce processeur. `Speaker` attend la fin de la synthèse avant de jouer le son : l'utilisateur entend donc la phrase après la synthèse complète, pas après le premier morceau. Une lecture en continu (streaming) serait une amélioration future.
 - **Encodage sous Windows :** pocket-tts 3.3.0 ouvre son fichier de configuration YAML sans préciser l'encodage, ce qui échoue sous Windows avec les guillemets typographiques de la configuration Fatiman (`UnicodeDecodeError`). LangKreyolLa contourne le problème en écrivant une configuration en ASCII (`ascii_config`).
 - **Un seul gros modèle à la fois :** ne pas charger la synthèse et la reconnaissance vocale en même temps sur une machine à 12 Go de RAM.
