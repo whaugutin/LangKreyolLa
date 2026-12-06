@@ -202,12 +202,27 @@ def test_visually_hidden_radio_with_visible_label_is_detected(page):
         '<div hidden><input id="t"></div>',
         '<div aria-hidden="true"><input id="t"></div>',
         '<div inert><input id="t"></div>',
+        '<div style="position:absolute;left:99999px"><input id="t"></div>',
+        '<div style="position:absolute;top:200000px"><input id="t"></div>',
+        '<div style="width:0;height:0;overflow:hidden"><input id="t"></div>',
+        '<div style="height:20px;overflow:hidden"><div style="height:40px"></div><input id="t"></div>',
     ],
 )
 def test_invisible_fields_are_ignored(page, trap):
     detection = detect_html(page, '<label for="a">Name</label><input id="a">' + trap)
     assert [d.field.field_id for d in detection.fields] == ["id:a"]
     assert detection.ignored_hidden_count == 1
+
+
+def test_long_page_and_scrollable_box_fields_stay_visible(page):
+    detection = detect_html(page, """
+      <div style="height:3000px"></div>
+      <label for="far">Bottom of a long form</label><input id="far">
+      <div style="height:60px;overflow:auto">
+        <div style="height:100px"></div><label for="inner">In a scroll box</label><input id="inner">
+      </div>
+    """)
+    assert [d.field.field_id for d in detection.fields] == ["id:far", "id:inner"]
 
 
 def test_payment_and_captcha_fields_are_unsupported(page):

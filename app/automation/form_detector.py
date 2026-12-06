@@ -709,8 +709,30 @@ _EXTRACT_SCRIPT = r"""
     if (style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
     const rect = el.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return false;
-    if (rect.right + window.scrollX <= 0 || rect.bottom + window.scrollY <= 0) return false;
+    if (isOffPage(rect) || isClipped(el, rect)) return false;
     return true;
+  }
+
+  // Traps are often pushed far off the page, in any direction.
+  function isOffPage(rect) {
+    const x = rect.left + window.scrollX, y = rect.top + window.scrollY;
+    if (rect.right + window.scrollX <= 0 || rect.bottom + window.scrollY <= 0) return true;
+    return x >= Math.max(window.innerWidth * 3, 5000) || y >= 100000;
+  }
+
+  // Hidden by an ancestor that clips its content (overflow hidden/clip, or a
+  // zero-size scroll box).
+  function isClipped(el, rect) {
+    for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+      const r = a.getBoundingClientRect();
+      if ((s.overflowX !== "visible" && r.width < 2) || (s.overflowY !== "visible" && r.height < 2)) return true;
+      const clips = (v) => v === "hidden" || v === "clip";
+      if (clips(s.overflowX) && (rect.right <= r.left || rect.left >= r.right)) return true;
+      if (clips(s.overflowY) && (rect.bottom <= r.top || rect.top >= r.bottom)) return true;
+    }
+    return false;
   }
 
   // Visible text only: hidden spans (a classic injection trick) are skipped.

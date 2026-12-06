@@ -323,7 +323,18 @@ _INSPECT_SCRIPT = r"""
                               opacityProperty: true, visibilityProperty: true })) return false;
     const rect = el.getBoundingClientRect();
     if (rect.width < 2 || rect.height < 2) return false;
+    const x = rect.left + window.scrollX, y = rect.top + window.scrollY;
     if (rect.right + window.scrollX <= 0 || rect.bottom + window.scrollY <= 0) return false;
+    if (x >= Math.max(window.innerWidth * 3, 5000) || y >= 100000) return false;
+    for (let a = el.parentElement; a && a !== document.body && a !== document.documentElement; a = a.parentElement) {
+      const s = getComputedStyle(a);
+      if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+      const r = a.getBoundingClientRect();
+      if ((s.overflowX !== "visible" && r.width < 2) || (s.overflowY !== "visible" && r.height < 2)) return false;
+      const clips = (v) => v === "hidden" || v === "clip";
+      if (clips(s.overflowX) && (rect.right <= r.left || rect.left >= r.right)) return false;
+      if (clips(s.overflowY) && (rect.bottom <= r.top || rect.top >= r.bottom)) return false;
+    }
     return true;
   }
   return elements.map((el) => {
