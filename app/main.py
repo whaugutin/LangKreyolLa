@@ -24,8 +24,10 @@ from app.orchestrator.agent import Agent
 from app.orchestrator.stubs import StubBlocks
 from app.orchestrator.workflow import Blocks
 from app.speech import player
+from app.speech.recorder import Recorder
 from app.speech.synthesizer import Speaker
 from app.speech.synthesizer import provider_from_settings as tts_from_settings
+from app.speech.transcriber import provider_from_settings as asr_from_settings
 
 STUB_BANNER = "MODE BOUCHON : données fictives, aucun navigateur, aucun modèle."
 
@@ -69,14 +71,23 @@ def main() -> int:
             preview=controller.preview,
         )
     workflow = Agent(blocks).start()
-    # Local Kreyòl voice (optional): never blocks startup, text always shown.
+    # Local Kreyòl voice (optional): never blocks startup, text always works.
     tts = tts_from_settings(settings)
-    voice = VoiceController(Speaker(tts, player.play_wav, stop_playback=player.stop))
+    asr = asr_from_settings(settings)
+    voice = VoiceController(
+        Speaker(tts, player.play_wav, stop_playback=player.stop),
+        recorder=Recorder(),
+        asr=asr,
+    )
     if voice.available:
         logger.info("voice output available: provider=%s cloud=%s", tts.name, tts.is_cloud)
         voice.preload()
     else:
         logger.info("voice output unavailable: %s", tts.unavailable_reason())
+    if voice.can_record:
+        logger.info("voice input available: provider=%s cloud=%s", asr.name, asr.is_cloud)
+    else:
+        logger.info("voice input unavailable: %s", asr.unavailable_reason() or "no microphone")
     session_view = SessionView(
         workflow,
         skip_reason=controller.skip_reason if controller is not None else None,

@@ -27,8 +27,17 @@ from PySide6.QtWidgets import (
 )
 
 from app.interface.confirmation_panel import ConfirmationPanel
-from app.interface.theme import DOT_CURRENT, DOT_DONE, DOT_TODO, MUTED, icon, pad, primary, set_flag, set_tone
-from app.interface.voice_panel import LISTEN_TIP, UNAVAILABLE_TIP, VoiceController
+from app.interface.theme import DOT_CURRENT, DOT_DONE, DOT_TODO, ERROR, MUTED, icon, pad, primary, set_flag, set_tone
+from app.interface.voice_panel import (
+    LISTEN_TIP,
+    MIC_STOP_TIP,
+    MIC_TIP,
+    MIC_UNAVAILABLE_TIP,
+    TRANSCRIBING,
+    UNAVAILABLE_TIP,
+    VoiceController,
+    transcription_message,
+)
 from app.interface.workers import Worker
 from app.models.schemas import FieldType, FormField, SessionStatus
 from app.orchestrator.workflow import StepResult, Workflow
@@ -209,9 +218,14 @@ class SessionView(QWidget):
         self.confirmation.confirm_requested.connect(self._confirm)
         self.confirmation.reject_requested.connect(self._reject)
         self.listen_button.clicked.connect(self._listen)
+        self.mic_button.clicked.connect(self._mic)
         if voice is not None:
             voice.started.connect(self._render_listen)
             voice.finished.connect(self._on_voice_finished)
+            voice.recording_changed.connect(self._on_recording_changed)
+            voice.transcribing_started.connect(self._on_transcribing)
+            voice.transcribed.connect(self._on_transcribed)
+            voice.voice_error.connect(self._on_voice_error)
         self._render()
 
     # -- actions ---------------------------------------------------------
@@ -266,6 +280,54 @@ class SessionView(QWidget):
             self._show_message(message, "info")
         self._render_listen()
 
+    def _mic(self) -> None:
+        """First click opens the microphone, second click stops and transcribes."""
+        voice = self._voice
+        if voice is None:
+            return
+        if voice.recording:
+            voice.stop_recording()
+        else:
+            voice.start_recording()
+
+    def _on_recording_changed(self, recording: bool) -> None:
+        if recording:
+            self._show_message("Micro ACTIF : parlez, puis cliquez de nouveau sur le micro.", "info")
+        self._render_mic()
+        self._render_listen()
+
+    def _on_transcribing(self) -> None:
+        self._show_message(TRANSCRIBING, "info")
+        self._render_mic()
+
+    def _on_transcribed(self, response: object) -> None:
+        text = getattr(response, "original_text", None)
+        if text and self.answer_input.isEnabled():
+            # Shown for correction; never sent automatically.
+            self.answer_input.setText(text)
+            self.answer_input.setFocus()
+        self._show_message(transcription_message(response), "info")
+        self._render_mic()
+
+    def _on_voice_error(self, message: str) -> None:
+        self._show_message(message, "info")
+        self._render_mic()
+
+    def _render_mic(self) -> None:
+        voice = self._voice
+        can = voice is not None and voice.can_record
+        recording = voice is not None and voice.recording
+        transcribing = voice is not None and voice.transcribing
+        answering = self.answer_input.isEnabled() and not self._busy
+        self.mic_button.setEnabled(can and (recording or (answering and not transcribing)))
+        self.mic_button.setIcon(icon("mic", ERROR if recording else MUTED, 20))
+        self.mic_button.setText("Arrêter" if recording else "")
+        tip = (MIC_STOP_TIP if recording else MIC_TIP) if can else MIC_UNAVAILABLE_TIP
+        self.mic_button.setToolTip(tip)
+        self.mic_button.setAccessibleName(
+            "Arrêter l'enregistrement" if recording else ("Parler" if can else tip)
+        )
+
     def _render_listen(self) -> None:
         voice = self._voice
         available = voice is not None and voice.available
@@ -286,6 +348,8 @@ class SessionView(QWidget):
             return
         if self._voice is not None and self._voice.speaking:
             self._voice.stop()  # a new action interrupts the reading
+        if self._voice is not None and self._voice.recording:
+            self._voice.cancel_recording()  # never keep the microphone open
         self._busy = True
         self._then_explain = then_explain
         for control in (
@@ -296,6 +360,7 @@ class SessionView(QWidget):
         ):
             control.setEnabled(False)
         self.confirmation.set_busy(True)
+        self.mic_button.setEnabled(False)
         self._show_message(WORKING_TEXT, "info")
         worker = Worker(fn)
         worker.signals.done.connect(self._on_done)
@@ -412,6 +477,7 @@ class SessionView(QWidget):
             self._show_message("", "info")
 
         self._render_listen()
+        self._render_mic()
         skipped = skipped_text(wf.skipped_fields, self._skip_reason)
         self.skipped_label.setText(skipped)
         self.skipped_label.setVisible(bool(skipped))

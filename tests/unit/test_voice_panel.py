@@ -201,3 +201,148 @@ def test_controller_without_speaker():
     assert voice.available is False
     assert voice.speak("Bonjou") is False
     voice.stop()
+
+
+# --- spoken answers (microphone + recognition) -------------------------------------------------
+
+from app.models.schemas import SpeechResponse, TranscriptionStatus  # noqa: E402
+from app.speech.recorder import MicrophoneUnavailableError, RecordingError  # noqa: E402
+
+
+class FakeRecorder:
+    def __init__(self, available=True, fail_start=False, too_short=False):
+        self.available = available
+        self.fail_start = fail_start
+        self.too_short = too_short
+        self.recording = False
+        self.cancelled = 0
+
+    def is_available(self):
+        return self.available
+
+    def start(self):
+        if self.fail_start:
+            raise MicrophoneUnavailableError("no mic")
+        self.recording = True
+
+    def stop(self):
+        self.recording = False
+        if self.too_short:
+            raise RecordingError("too short")
+        return b"RIFF....WAVE"
+
+    def cancel(self):
+        self.recording = False
+        self.cancelled += 1
+
+
+class FakeAsr:
+    name = "fake-asr"
+    is_cloud = False
+
+    def __init__(self, response=None, available=True):
+        self.response = response or SpeechResponse(
+            original_text="mwen se etidyan",
+            normalized_text="mwen se etidyan",
+            language="ht",
+            transcription_status=TranscriptionStatus.OK,
+        )
+        self.available = available
+        self.calls = 0
+
+    def is_available(self):
+        return self.available
+
+    def transcribe(self, audio, language=None):
+        self.calls += 1
+        return self.response
+
+
+def _mic_view(qapp, recorder=None, asr=None, speaker=None):
+    voice = VoiceController(
+        speaker or FakeSpeaker(FakeProvider()),
+        recorder=recorder or FakeRecorder(),
+        asr=asr or FakeAsr(),
+    )
+    view = SessionView(Workflow(StubBlocks().blocks(), SessionManager().create()), voice=voice)
+    _OWNED.append(view)
+    view.start_button.click()
+    _settle(qapp, view, voice)
+    return view, voice
+
+
+def test_mic_disabled_without_recognizer(qapp):
+    view, _ = _mic_view(qapp, asr=FakeAsr(available=False))
+    assert view.mic_button.isEnabled() is False
+    assert "non installée" in view.mic_button.toolTip()
+
+
+def test_mic_records_then_puts_text_in_the_answer_box_without_sending(qapp):
+    asr = FakeAsr()
+    view, voice = _mic_view(qapp, asr=asr)
+    proposals_before = view.confirmation.isVisible()
+    assert view.mic_button.isEnabled() is True
+    view.mic_button.click()
+    assert voice.recording is True
+    assert view.mic_button.text() == "Arrêter"
+    view.mic_button.click()
+    _settle(qapp, view, voice)
+    assert asr.calls == 1
+    assert view.answer_input.text() == "mwen se etidyan"
+    assert "Vérifiez et corrigez" in view.message_label.text()
+    assert view.confirmation.isVisible() == proposals_before  # nothing was sent
+    assert view.mic_button.text() == ""
+
+
+@pytest.mark.parametrize(
+    ("status", "expected"),
+    [(TranscriptionStatus.EMPTY, "rien entendu"), (TranscriptionStatus.FAILED, "a échoué")],
+)
+def test_failed_or_empty_transcription_leaves_the_box_untouched(qapp, status, expected):
+    view, voice = _mic_view(qapp, asr=FakeAsr(SpeechResponse(transcription_status=status)))
+    view.answer_input.setText("déjà tapé")
+    view.mic_button.click()
+    view.mic_button.click()
+    _settle(qapp, view, voice)
+    assert view.answer_input.text() == "déjà tapé"
+    assert expected in view.message_label.text()
+
+
+def test_microphone_error_is_shown(qapp):
+    view, voice = _mic_view(qapp, recorder=FakeRecorder(fail_start=True))
+    view.mic_button.click()
+    qapp.processEvents()
+    assert voice.recording is False
+    assert "micro n'est pas disponible" in view.message_label.text()
+
+
+def test_too_short_recording_is_reported(qapp):
+    asr = FakeAsr()
+    view, voice = _mic_view(qapp, recorder=FakeRecorder(too_short=True), asr=asr)
+    view.mic_button.click()
+    view.mic_button.click()
+    _settle(qapp, view, voice)
+    assert asr.calls == 0
+    assert "trop court" in view.message_label.text()
+
+
+def test_recording_stops_the_assistant_voice(qapp):
+    gate = threading.Event()
+    speaker = FakeSpeaker(FakeProvider(), gate=gate)
+    view, voice = _mic_view(qapp, speaker=speaker)
+    view.listen_button.click()
+    qapp.processEvents()
+    view.mic_button.click()
+    assert speaker.stops >= 1
+    voice.cancel_recording()
+    _settle(qapp, view, voice)
+
+
+def test_a_new_action_closes_the_microphone(qapp):
+    recorder = FakeRecorder()
+    view, voice = _mic_view(qapp, recorder=recorder)
+    view.mic_button.click()
+    assert recorder.recording is True
+    view.skip_button.click()
+    _settle(qapp, view, voice)
+    assert recorder.recording is False and recorder.cancelled == 1

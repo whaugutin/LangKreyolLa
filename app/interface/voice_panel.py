@@ -1,21 +1,57 @@
-"""Voice output for the UI: runs `Speaker` off the UI thread (Member 3).
+"""Voice for the UI: spoken explanations and spoken answers (Member 3).
 
-`VoiceController` owns one `Speaker` and its own one-thread pool, separate
-from the workflow's pool, so a 5-second synthesis never blocks the workflow
-or the browser thread. Results come back to the UI thread through signals.
+`VoiceController` owns:
+- one `Speaker` (Fatiman-TTS) with its own one-thread pool;
+- optionally a `Recorder` and a speech recognition provider (Oswald-ASR),
+  with a second one-thread pool for transcriptions.
+Both pools are separate from the workflow's pool, so a 5-10 second model
+call never blocks the workflow, the browser thread or the UI. Results come
+back to the UI thread through signals.
 
-The text is always displayed by the view before speaking; voice failures
-only add a message ("Le texte reste affiché").
+The text is always displayed by the view; voice failures only add a message.
+A transcription is never sent automatically: it goes into the answer box,
+where the user reads and corrects it, then clicks "Envoyer".
 """
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal
+from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 
+from app.models.schemas import SpeechResponse, TranscriptionStatus
+from app.speech.providers import SpeechRecognitionProvider
+from app.speech.recorder import MAX_SECONDS, Recorder, RecordingError
 from app.speech.synthesizer import SpeakResult, Speaker
 
 UNAVAILABLE_TIP = "Voix non installée : voir docs/synthese_vocale.md. Le texte reste affiché."
 LISTEN_TIP = "Écouter l'explication (voix kreyòl locale, Fatiman-TTS)"
+MIC_TIP = "Répondre à voix haute : cliquez pour parler, cliquez encore pour arrêter"
+MIC_STOP_TIP = "Micro actif : cliquez pour arrêter l'enregistrement"
+MIC_UNAVAILABLE_TIP = (
+    "Reconnaissance vocale non installée : voir docs/reconnaissance_vocale.md. "
+    "Tapez votre réponse."
+)
+MIC_ERROR = "Le micro n'est pas disponible. Tapez votre réponse."
+TOO_SHORT = "Enregistrement trop court. Réessayez, ou tapez votre réponse."
+TRANSCRIBING = "Transcription en cours (sur cet ordinateur)…"
+HEARD = "Vérifiez et corrigez le texte reconnu, puis cliquez sur « Envoyer »."
+HEARD_UNCLEAR = (
+    "La langue reconnue ne semble pas être le kreyòl : vérifiez bien le texte, "
+    "puis cliquez sur « Envoyer »."
+)
+NOTHING_HEARD = "Je n'ai rien entendu. Réessayez, ou tapez votre réponse."
+ASR_FAILED = "La reconnaissance vocale a échoué. Tapez votre réponse."
+
+
+def transcription_message(response: SpeechResponse) -> str:
+    """French message shown after a transcription (never the text itself)."""
+    status = response.transcription_status
+    if status is TranscriptionStatus.OK:
+        return HEARD
+    if status is TranscriptionStatus.UNCLEAR:
+        return HEARD_UNCLEAR
+    if status is TranscriptionStatus.EMPTY:
+        return NOTHING_HEARD
+    return ASR_FAILED
 
 
 class _Signals(QObject):
@@ -42,14 +78,34 @@ class VoiceController(QObject):
 
     started = Signal()
     finished = Signal(object)  # SpeakResult
+    recording_changed = Signal(bool)
+    transcribing_started = Signal()
+    transcribed = Signal(object)  # SpeechResponse
+    voice_error = Signal(str)  # French message for the user
 
-    def __init__(self, speaker: Speaker | None, parent: QObject | None = None) -> None:
+    def __init__(
+        self,
+        speaker: Speaker | None,
+        parent: QObject | None = None,
+        *,
+        recorder: Recorder | None = None,
+        asr: SpeechRecognitionProvider | None = None,
+    ) -> None:
         super().__init__(parent)
         self.speaker = speaker
+        self.recorder = recorder
+        self.asr = asr
         self.speaking = False
+        self.transcribing = False
+        self._can_record: bool | None = None
         self._jobs: list[_Job] = []
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(1)
+        self._asr_pool = QThreadPool(self)
+        self._asr_pool.setMaxThreadCount(1)
+        self._limit = QTimer(self)
+        self._limit.setSingleShot(True)
+        self._limit.timeout.connect(self.stop_recording)
 
     @property
     def available(self) -> bool:
@@ -69,11 +125,16 @@ class VoiceController(QObject):
         except Exception:  # noqa: BLE001
             return None
 
-    def _submit(self, fn: Callable[[], object], on_done: Callable[[object], None]) -> None:
+    def _submit(
+        self,
+        fn: Callable[[], object],
+        on_done: Callable[[object], None],
+        pool: QThreadPool | None = None,
+    ) -> None:
         job = _Job(fn)
         job.signals.finished.connect(on_done)
         self._jobs.append(job)
-        self._pool.start(job)
+        (pool or self._pool).start(job)
 
     def preload(self) -> None:
         """Load the model in the background so the first "Écouter" is faster."""
@@ -99,10 +160,83 @@ class VoiceController(QObject):
         if self.speaker is not None:
             self.speaker.stop()
 
+    # -- spoken answers --------------------------------------------------------
+
+    @property
+    def can_record(self) -> bool:
+        """True if both the microphone and the recognizer can be used.
+
+        Checked once (querying audio devices is not free); a failure when the
+        microphone is actually opened is still reported to the user.
+        """
+        if self._can_record is None:
+            try:
+                self._can_record = (
+                    self.recorder is not None
+                    and self.asr is not None
+                    and self.recorder.is_available()
+                    and bool(self.asr.is_available())
+                )
+            except Exception:  # noqa: BLE001
+                self._can_record = False
+        return self._can_record
+
+    @property
+    def recording(self) -> bool:
+        return self.recorder is not None and self.recorder.recording
+
+    def start_recording(self) -> bool:
+        """Open the microphone after the user's click. False on failure."""
+        if not self.can_record or self.recording or self.transcribing:
+            return False
+        if self.speaking:
+            self.stop()  # never record the assistant's own voice
+        try:
+            self.recorder.start()
+        except RecordingError:
+            self.voice_error.emit(MIC_ERROR)
+            return False
+        self._limit.start(int(MAX_SECONDS * 1000))
+        self.recording_changed.emit(True)
+        return True
+
+    def stop_recording(self) -> None:
+        """Close the microphone and transcribe in the background."""
+        self._limit.stop()
+        if not self.recording:
+            return
+        try:
+            audio = self.recorder.stop()
+        except RecordingError:
+            self.recording_changed.emit(False)
+            self.voice_error.emit(TOO_SHORT)
+            return
+        self.recording_changed.emit(False)
+        self.transcribing = True
+        self.transcribing_started.emit()
+        asr = self.asr
+        self._submit(lambda: asr.transcribe(audio, language="ht"), self._on_transcribed, self._asr_pool)
+
+    def cancel_recording(self) -> None:
+        self._limit.stop()
+        if self.recording:
+            self.recorder.cancel()
+            self.recording_changed.emit(False)
+
+    def _on_transcribed(self, result: object) -> None:
+        self.transcribing = False
+        if not isinstance(result, SpeechResponse):
+            result = SpeechResponse(transcription_status=TranscriptionStatus.FAILED)
+        self.transcribed.emit(result)
+
+    # -- lifecycle ---------------------------------------------------------------
+
     def wait_idle(self, timeout_ms: int = 5000) -> bool:
-        return self._pool.waitForDone(timeout_ms)
+        done = self._pool.waitForDone(timeout_ms)
+        return self._asr_pool.waitForDone(timeout_ms) and done
 
     def shutdown(self) -> None:
+        self.cancel_recording()
         self.stop()
-        if self._pool.waitForDone(3000):
+        if self._pool.waitForDone(3000) and self._asr_pool.waitForDone(3000):
             self._jobs.clear()

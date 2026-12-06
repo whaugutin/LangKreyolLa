@@ -7,6 +7,7 @@ from app import __version__
 from app.api.dependencies import get_cloud_activity, get_current_settings
 from app.config import Settings
 from app.services.cloud_activity import CloudActivity
+from app.speech.recorder import microphone
 
 router = APIRouter()
 
@@ -37,14 +38,15 @@ def status(
     settings: Settings = Depends(get_current_settings),
     activity: CloudActivity = Depends(get_cloud_activity),
 ) -> StatusResponse:
-    # Microphone and screen capture do not exist yet: always False.
+    # The microphone flag is set only while the user records an answer.
+    # Screen capture does not exist yet: always False.
     cloud = activity.snapshot()
     return StatusResponse(
         app="langkreyolla",
         version=__version__,
         host=settings.backend_host,
         port=settings.backend_port,
-        microphone_active=False,
+        microphone_active=microphone.active,
         screen_capture_active=False,
         cloud_processing_active=cloud.active,
         cloud_provider=cloud.provider,
