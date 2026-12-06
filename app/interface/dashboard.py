@@ -17,6 +17,18 @@ CAPTURE_ON = "Capture d'écran : ACTIVE"
 CLOUD_OFF = "Cloud : aucun envoi"
 CLOUD_ON = "Cloud : traitement en cours (données envoyées)"
 
+
+def cloud_ready(provider: str) -> str:
+    """A cloud model is configured but idle: say where text will go."""
+    return f"Cloud : {provider.capitalize()} (questions et réponses envoyées pour les expliquer)"
+
+
+def cloud_on(provider: str | None) -> str:
+    """A cloud call is running (or just finished)."""
+    if not provider:
+        return CLOUD_ON
+    return f"Cloud : envoi en cours vers {provider.capitalize()} (données envoyées)"
+
 _ACTIVE_STYLE = "color: #b00020; font-weight: bold;"
 _IDLE_STYLE = "color: #555555;"
 _BANNER_STYLE = "background: #fff3cd; color: #664d03; padding: 6px;"
@@ -118,7 +130,13 @@ class Dashboard(QMainWindow):
         self._set(
             self.capture_label, status.screen_capture_active, CAPTURE_ON, CAPTURE_OFF
         )
-        self._set(self.cloud_label, status.cloud_processing_active, CLOUD_ON, CLOUD_OFF)
+        idle = cloud_ready(status.cloud_provider) if status.cloud_provider else CLOUD_OFF
+        self._set(
+            self.cloud_label,
+            status.cloud_processing_active,
+            cloud_on(status.cloud_provider),
+            idle,
+        )
 
     @staticmethod
     def _set(label: QLabel, active: bool, on: str, off: str) -> None:

@@ -1,6 +1,6 @@
 """Confirmation panel: the user explicitly confirms ONE field at a time."""
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
@@ -16,6 +16,8 @@ from app.orchestrator.workflow import Proposal
 def _value_label() -> QLabel:
     label = QLabel("")
     label.setWordWrap(True)
+    # Page text, model text and user text: always shown as plain text, never HTML.
+    label.setTextFormat(Qt.TextFormat.PlainText)
     return label
 
 

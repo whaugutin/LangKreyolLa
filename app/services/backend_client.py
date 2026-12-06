@@ -12,6 +12,7 @@ class BackendStatus:
     microphone_active: bool = False
     screen_capture_active: bool = False
     cloud_processing_active: bool = False
+    cloud_provider: str | None = None  # e.g. "groq": in use, or configured while idle
     error: str | None = None  # exception type name only, never user content
 
 
@@ -41,4 +42,5 @@ def fetch_status(
         microphone_active=bool(data.get("microphone_active")),
         screen_capture_active=bool(data.get("screen_capture_active")),
         cloud_processing_active=bool(data.get("cloud_processing_active")),
+        cloud_provider=data.get("cloud_provider") if isinstance(data.get("cloud_provider"), str) else None,
     )
