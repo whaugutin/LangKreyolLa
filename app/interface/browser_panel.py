@@ -14,7 +14,7 @@ from typing import Any
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import (
     QComboBox,
-    QGroupBox,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QMessageBox,
@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from app.automation.controller import BrowserController
 from app.automation.errors import BrowserNotStartedError
+from app.interface.theme import icon, primary, set_tone
 from app.orchestrator.workflow import describe_error
 
 FORMS_DIR = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "forms"
@@ -37,8 +38,9 @@ LAUNCH_FAILED = (
     "Impossible de lancer le navigateur (ni Chromium ni Edge). "
     "Lancez : python -m playwright install chromium"
 )
-_AUTHORIZED_STYLE = "color: #1b5e20; font-weight: bold;"
-_WARNING_STYLE = "color: #b00020;"
+# Tones of the status pill (see theme.py).
+_AUTHORIZED_STYLE = "ok"
+_WARNING_STYLE = "warn"
 
 
 def status_authorized(url: str) -> str:
@@ -84,7 +86,7 @@ class _Task(QRunnable):
         self.signals.done.emit(value, error)
 
 
-class BrowserPanel(QGroupBox):
+class BrowserPanel(QFrame):
     """Open a form in the controlled window and authorize it."""
 
     authorization_changed = Signal(bool)
@@ -95,7 +97,8 @@ class BrowserPanel(QGroupBox):
         ask_permission: Callable[[QWidget, str], bool] = ask_permission_dialog,
         parent: QWidget | None = None,
     ) -> None:
-        super().__init__("Formulaire", parent)
+        super().__init__(parent)
+        self.setObjectName("formCard")
         self._controller = controller
         self._ask = ask_permission
         self._busy = False
@@ -107,22 +110,41 @@ class BrowserPanel(QGroupBox):
 
         self.url_input = QComboBox()
         self.url_input.setEditable(True)
+        # A long path must not widen the window.
+        self.url_input.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.url_input.setMinimumContentsLength(18)
         for form in TEST_FORMS:
             self.url_input.addItem(str(form))
         self.url_input.setToolTip("Adresse web (https://…) ou fichier HTML local")
         self.open_button = QPushButton("Ouvrir dans le navigateur")
         self.authorize_button = QPushButton("Autoriser la page affichée")
         self.status_label = QLabel(STATUS_CLOSED)
-        self.status_label.setWordWrap(True)
+        self.status_label.setObjectName("statusPill")
+        self.status_label.setWordWrap(False)
         self.status_label.setTextFormat(Qt.TextFormat.PlainText)
 
         row = QHBoxLayout()
+        primary(self.open_button)
+        self.open_button.setIcon(icon("globe", "#FFFFFF", 18))
+        title = QLabel("FORMULAIRE")
+        title.setObjectName("eyebrow")
+        hint = QLabel("Choisissez un formulaire, ouvrez-le, puis autorisez l'assistant à le lire.")
+        hint.setObjectName("muted")
+        hint.setWordWrap(True)
+        row.setSpacing(10)
         row.addWidget(self.url_input, 1)
         row.addWidget(self.open_button)
+        row.addWidget(self.authorize_button)
+        status_row = QHBoxLayout()
+        status_row.addWidget(self.status_label)
+        status_row.addStretch(1)
         layout = QVBoxLayout(self)
+        layout.setContentsMargins(28, 22, 28, 22)
+        layout.setSpacing(12)
+        layout.addWidget(title)
+        layout.addWidget(hint)
         layout.addLayout(row)
-        layout.addWidget(self.authorize_button)
-        layout.addWidget(self.status_label)
+        layout.addLayout(status_row)
 
         self.open_button.clicked.connect(self.open_form)
         self.authorize_button.clicked.connect(self.authorize_displayed_page)
@@ -213,9 +235,9 @@ class BrowserPanel(QGroupBox):
             self._last_authorized = url
             self.authorization_changed.emit(url is not None)
 
-    def _show(self, text: str, style: str) -> None:
+    def _show(self, text: str, tone: str) -> None:
         self.status_label.setText(text)
-        self.status_label.setStyleSheet(style)
+        set_tone(self.status_label, tone or "neutral")
 
     def _set_enabled(self, enabled: bool) -> None:
         self.open_button.setEnabled(enabled)
@@ -237,6 +259,8 @@ class AssistantView(QWidget):
         self.controller = controller
         self.browser_panel = BrowserPanel(controller, ask_permission)
         self.session_view = session_view
+        # The main window shows this list in its side panel.
+        self.progress_widget = getattr(session_view, "progress_widget", None)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.browser_panel)
