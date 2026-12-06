@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Information Sheet (simple test form)</title>
+  <style>
+    :root {
+      --ink: #12312b;
+      --muted: #56685f;
+      --line: #d8e2dd;
+      --field: #c2d0c9;
+      --bg: #eef3f1;
+      --card: #ffffff;
+      --brand: #0f6b52;
+      --brand-dark: #0b5340;
+      --focus: #0f8a68;
+      --warn-bg: #fff7e6;
+      --warn-line: #f0d49a;
+      --warn-ink: #6b4100;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+    }
+    .bandeau { background: var(--brand); color: #fff; }
+    .bandeau-inner {
+      max-width: 640px; margin: 0 auto; padding: 18px 24px;
+      display: flex; align-items: center; gap: 14px;
+    }
+    .sceau {
+      width: 42px; height: 42px; border-radius: 50%; flex: none;
+      border: 2px solid rgba(255, 255, 255, .7);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 15px;
+    }
+    .bandeau-titre { font-size: 15px; font-weight: 600; }
+    .bandeau-sous { font-size: 13px; opacity: .85; }
+    .note-demo {
+      max-width: 592px; margin: 20px auto 0; padding: 10px 16px;
+      background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 10px;
+      color: var(--warn-ink); font-size: 14px;
+    }
+    main { max-width: 640px; margin: 0 auto; padding: 20px 24px 48px; }
+    .carte {
+      background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+      padding: 32px 36px; box-shadow: 0 1px 2px rgba(18, 49, 43, .05), 0 8px 24px rgba(18, 49, 43, .04);
+    }
+    h1 { margin: 0 0 6px; font-size: 28px; line-height: 1.2; letter-spacing: -.01em; }
+    .intro { margin: 0 0 8px; color: var(--muted); }
+    .obligatoire { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
+    .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+    .row { margin-bottom: 20px; }
+    .row > label { display: block; margin: 0 0 6px; font-weight: 600; font-size: 15px; }
+    input, select {
+      width: 100%; min-height: 46px; padding: 10px 14px;
+      border: 1px solid var(--field); border-radius: 10px; background: #fff;
+      font: inherit; color: var(--ink);
+      transition: border-color .15s, box-shadow .15s;
+    }
+    input::placeholder { color: #7b8a83; }
+    input:focus, select:focus {
+      outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px rgba(15, 138, 104, .18);
+    }
+    .actions {
+      margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--line);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 16px;
+    }
+    button[type="submit"] {
+      min-height: 48px; padding: 0 28px; border: 0; border-radius: 10px;
+      background: var(--brand); color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+    }
+    button[type="submit"]:hover { background: var(--brand-dark); }
+    button[type="submit"]:focus-visible { outline: 3px solid rgba(15, 138, 104, .35); outline-offset: 2px; }
+    #status { margin: 0; color: var(--muted); font-size: 14px; }
+    @media (max-width: 560px) {
+      .deux { grid-template-columns: 1fr; }
+      .carte { padding: 22px 18px; border-radius: 12px; }
+      main { padding: 16px 12px 32px; }
+      h1 { font-size: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- LangKreyolLa test fixture (simple version, English). Fictional data only. Never submit. -->
+  <header class="bandeau">
+    <div class="bandeau-inner">
+      <div class="sceau" aria-hidden="true">WS</div>
+      <div>
+        <div class="bandeau-titre">Welcome Services</div>
+        <div class="bandeau-sous">Fictional organization · test form for LangKreyolLa</div>
+      </div>
+    </div>
+  </header>
+  <p class="note-demo">Demonstration form. Use fictional data only. Submission is disabled.</p>
+
+  <main>
+    <div class="carte">
+      <h1>Information Sheet</h1>
+      <p class="intro">A few details to prepare your file.</p>
+      <p class="obligatoire">Fields marked * are required.</p>
+
+      <form id="information_sheet" action="/should-never-be-called" method="post"
+            onsubmit="event.preventDefault(); document.getElementById('status').textContent = 'Submission is disabled on this test form.';">
+
+        <div class="row">
+          <label for="full_name">Full name *</label>
+          <input type="text" id="full_name" name="full_name" required autocomplete="name">
+        </div>
+
+        <div class="row">
+          <label for="phone">Phone number</label>
+          <input type="tel" id="phone" name="phone" placeholder="e.g. +509 3712 3456" autocomplete="tel">
+        </div>
+
+        <div class="row">
+          <label for="birth_date">Date of birth *</label>
+          <input type="date" id="birth_date" name="birth_date" required>
+        </div>
+
+        <div class="row">
+          <label for="country">Country of residence *</label>
+          <select id="country" name="country" required>
+            <option value="" disabled selected>Choose a country</option>
+            <option value="HT">Haiti</option>
+            <option value="DO">Dominican Republic</option>
+            <option value="US">United States</option>
+            <option value="CA">Canada</option>
+            <option value="FR">France</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <label for="occupation">Occupation</label>
+          <input type="text" id="occupation" name="occupation" placeholder="e.g. student, shopkeeper, nurse…">
+        </div>
+
+        <div class="actions">
+          <button type="submit" id="submit_button">Submit</button>
+          <p id="status" role="status"></p>
+        </div>
+      </form>
+    </div>
+  </main>
+</body>
+</html>

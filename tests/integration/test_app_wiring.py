@@ -144,10 +144,52 @@ def test_simple_form_is_fully_filled(controller):
     assert values == {"nom": "Ana Pierre", "pays": "HT", "date": "1990-05-17", "etat": ""}
 
 
-def test_panel_offers_the_three_test_forms():
+def test_simple_english_form_is_fully_filled(controller):
+    controller.open(str(FORMS_DIR / "form_simple_en.html"))
+    controller.authorize()
+    wf = make_workflow(controller)
+    assert wf.observe(None).ok
+    assert [(f.field_id, f.label, f.field_type.value, f.required) for f in wf.fields] == [
+        ("id:full_name", "Full name", "text", True),
+        ("id:phone", "Phone number", "tel", False),
+        ("id:birth_date", "Date of birth", "date", True),
+        ("id:country", "Country of residence", "select", True),
+        ("id:occupation", "Occupation", "text", False),
+    ]
+    assert wf.skipped == []
+    assert wf.state.form_language == "en"
+
+    answers = {
+        "id:full_name": ("Ana Pierre", "Ana Pierre"),
+        "id:phone": ("+509 3712 3456", "+509 3712 3456"),
+        "id:birth_date": ("1990-05-17", "1990-05-17"),
+        "id:country": ("haiti", "Haiti"),
+        "id:occupation": ("Computer science student", "Computer science student"),
+    }
+    while wf.current_field is not None:
+        field_id = wf.current_field.field_id
+        answer, shown = answers[field_id]
+        assert wf.explain_current().ok
+        step = wf.submit_answer(answer)
+        assert step.ok and step.proposal.proposed_value == shown, step.message
+        assert wf.confirm(field_id).ok
+    assert wf.state.current_status is SessionStatus.COMPLETED
+
+    values = page_js(controller, """() => ({
+        name: document.getElementById('full_name').value,
+        country: document.getElementById('country').value,
+        date: document.getElementById('birth_date').value,
+        status: document.getElementById('status').textContent,
+    })""")
+    assert values == {"name": "Ana Pierre", "country": "HT", "date": "1990-05-17", "status": ""}
+
+
+def test_panel_offers_the_test_forms():
     from app.interface.browser_panel import DEFAULT_FORM, TEST_FORMS
 
-    assert [form.name for form in TEST_FORMS] == ["form_simple.html", "form_en.html", "form_fr.html"]
+    assert [form.name for form in TEST_FORMS] == [
+        "form_simple.html", "form_simple_en.html", "form_en.html", "form_fr.html",
+    ]
     assert TEST_FORMS[0] == DEFAULT_FORM
     assert all(form.is_file() for form in TEST_FORMS)
 
