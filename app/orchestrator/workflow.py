@@ -38,6 +38,29 @@ from app.models.schemas import (
 logger = logging.getLogger("langkreyolla.workflow")
 
 
+def install_cloud_tracking() -> str | None:
+    """Wrap the configured language model so its cloud calls are reported.
+
+    Returns the cloud provider's name, or None when no model is configured
+    (explain/interpret then report it) or the model is local.
+    """
+    from app.intelligence import form_interpreter
+    from app.intelligence.providers import LanguageModelUnavailableError
+    from app.services.cloud_activity import TrackedLanguageModel, cloud_activity
+
+    try:
+        provider = form_interpreter.get_provider()
+    except LanguageModelUnavailableError:
+        provider = None
+    if provider is not None and not isinstance(provider, TrackedLanguageModel):
+        provider = TrackedLanguageModel(provider)
+        form_interpreter.set_provider(provider)
+    name = provider.name if provider is not None and provider.is_cloud else None
+    cloud_activity.set_configured(name)
+    logger.info("cloud tracking installed: provider=%s", name or "none")
+    return name
+
+
 @dataclass(frozen=True)
 class Blocks:
     """The four contract functions, injected so tests can use stubs."""
@@ -49,11 +72,16 @@ class Blocks:
 
     @classmethod
     def real(cls) -> "Blocks":
-        """The real blocks of Members 2 and 3 (stubs raising NotImplementedError until delivered)."""
+        """The real blocks of Members 2 and 3.
+
+        The language model is wrapped so that every real cloud call turns on
+        the cloud indicator of /status (CLAUDE.md section 8).
+        """
         from app.automation.form_detector import detect_fields
         from app.automation.form_filler import fill_field
         from app.intelligence.form_interpreter import explain, interpret
 
+        install_cloud_tracking()
         return cls(
             detect_fields=detect_fields,
             fill_field=fill_field,
