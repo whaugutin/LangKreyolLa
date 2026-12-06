@@ -29,7 +29,7 @@ from app.interface.theme import icon, primary, set_tone
 from app.orchestrator.workflow import describe_error
 
 FORMS_DIR = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "forms"
-TEST_FORMS = [FORMS_DIR / "form_en.html", FORMS_DIR / "form_fr.html"]
+TEST_FORMS = [FORMS_DIR / "form_en.html", FORMS_DIR / "form_fr.html", FORMS_DIR / "form_simple.html"]
 
 STATUS_CLOSED = "Navigateur : fermé. Ouvrez un formulaire."
 STATUS_WORKING = "Navigateur : en cours…"
