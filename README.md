@@ -165,6 +165,7 @@ Pytest, sans dépendre d'une API payante pour les tests unitaires (les services 
 
 ## Crédits
 
+- Reconnaissance vocale kreyòl : [Oswald-ASR-0.6-V2-GGUF](https://huggingface.co/jsbeaudry/Oswald-ASR-0.6-V2-GGUF) par jsbeaudry, licence Apache-2.0, exécuté par [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT). Voir `docs/reconnaissance_vocale.md`.
 - Synthèse vocale kreyòl : [Fatiman-TTS-v1](https://huggingface.co/jsbeaudry/Fatiman-TTS-v1) par jsbeaudry, licence CC-BY-4.0, basé sur [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) par Kyutai. Voir `docs/synthese_vocale.md`.
 
 ## Licence
