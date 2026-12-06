@@ -67,23 +67,23 @@ def test_plan_fill_alone_never_confirms():
 
 
 def test_unknown_field_and_missing_detection():
-    with pytest.raises(FillRefused, match="no form has been detected"):
+    with pytest.raises(FillRefused, match="aucun formulaire"):
         validate_fill(None, "id:f", "x", True)
-    with pytest.raises(FillRefused, match="unknown"):
+    with pytest.raises(FillRefused, match="inconnu"):
         validate_fill(detection(detected()), "id:other", "x", True)
-    with pytest.raises(FillRefused, match="unknown"):
+    with pytest.raises(FillRefused, match="inconnu"):
         validate_fill(detection(detected()), None, "x", True)
 
 
 @pytest.mark.parametrize(
     ("restriction", "words"),
     [
-        (Restriction.PASSWORD, "password"),
-        (Restriction.FILE_UPLOAD, "file"),
-        (Restriction.PAYMENT, "payment"),
+        (Restriction.PASSWORD, "mot de passe"),
+        (Restriction.FILE_UPLOAD, "fichier"),
+        (Restriction.PAYMENT, "paiement"),
         (Restriction.CAPTCHA, "CAPTCHA"),
-        (Restriction.AUTHENTICATION, "one-time codes"),
-        (Restriction.LEGAL_AGREEMENT, "legal"),
+        (Restriction.AUTHENTICATION, "code de vérification"),
+        (Restriction.LEGAL_AGREEMENT, "conditions"),
     ],
 )
 def test_restricted_fields_are_always_refused(restriction, words):
@@ -92,13 +92,13 @@ def test_restricted_fields_are_always_refused(restriction, words):
 
 
 def test_unresolved_disabled_readonly_and_unsupported_are_refused():
-    assert "identified" in refused(
+    assert "identifié" in refused(
         detected(resolved=False, unresolved_reason=UnresolvedReason.NO_LABEL), "x"
     )
-    assert "identified" in refused(detected(locator=None), "x")
-    assert "disabled" in refused(detected(disabled=True), "x")
-    assert "read-only" in refused(detected(readonly=True), "x")
-    assert "not supported" in refused(detected(field_type=FieldType.UNSUPPORTED), "x")
+    assert "identifié" in refused(detected(locator=None), "x")
+    assert "désactivé" in refused(detected(disabled=True), "x")
+    assert "lecture seule" in refused(detected(readonly=True), "x")
+    assert "pas pris en charge" in refused(detected(field_type=FieldType.UNSUPPORTED), "x")
 
 
 def test_messages_never_contain_the_value():
@@ -150,8 +150,8 @@ def test_date(value, ok):
 def test_date_bounds():
     field = detected(field_type=FieldType.DATE, constraints=FieldConstraints(min="1900-01-01", max="2010-12-31"))
     assert plan(field, "2000-01-01").text == "2000-01-01"
-    assert "on or after" in refused(field, "1899-12-31")
-    assert "on or before" in refused(field, "2011-01-01")
+    assert "le ou après le" in refused(field, "1899-12-31")
+    assert "le ou avant le" in refused(field, "2011-01-01")
 
 
 @pytest.mark.parametrize(
@@ -167,8 +167,8 @@ def test_number(value, ok):
 
 def test_number_bounds():
     field = detected(field_type=FieldType.NUMBER, constraints=FieldConstraints(min="0", max="120"))
-    assert "at most" in refused(field, "121")
-    assert "at least" in refused(field, "-1")
+    assert "au plus" in refused(field, "121")
+    assert "au moins" in refused(field, "-1")
 
 
 @pytest.mark.parametrize(
@@ -186,8 +186,8 @@ def test_tel(value, ok):
 def test_length_and_pattern_constraints():
     field = detected(constraints=FieldConstraints(max_length=5, min_length=2, pattern="[A-Z]+"))
     assert plan(field, "ABC").text == "ABC"
-    assert "at most 5" in refused(field, "ABCDEF")
-    assert "at least 2" in refused(field, "A")
+    assert "au plus 5" in refused(field, "ABCDEF")
+    assert "au moins 2" in refused(field, "A")
     assert "format" in refused(field, "abc")
 
 
@@ -211,14 +211,14 @@ def test_select_matches_label_or_value(value):
 
 
 def test_select_refuses_values_outside_the_list():
-    assert "not one of the options" in refused(detected(**COUNTRIES), "Mexico")
+    assert "ne fait pas partie des options" in refused(detected(**COUNTRIES), "Mexico")
     refused(detected(**COUNTRIES), "")
 
 
 def test_ambiguous_option_is_refused():
     field = detected(field_type=FieldType.SELECT, options=["Paris", "paris"], values=["a", "b"])
     assert plan(field, "Paris").dom_values == ["a"]  # exact match wins
-    assert "several options" in refused(field, "PARIS")
+    assert "plusieurs options" in refused(field, "PARIS")
 
 
 def test_radio_plan():
@@ -235,7 +235,7 @@ def test_single_checkbox(value, checked):
 
 
 def test_single_checkbox_needs_yes_or_no():
-    assert "yes/no" in refused(detected(field_type=FieldType.CHECKBOX), "maybe")
+    assert "oui ou non" in refused(detected(field_type=FieldType.CHECKBOX), "maybe")
 
 
 LANGUAGES = dict(

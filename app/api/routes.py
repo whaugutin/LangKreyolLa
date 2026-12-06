@@ -4,8 +4,9 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app import __version__
-from app.api.dependencies import get_current_settings
+from app.api.dependencies import get_cloud_activity, get_current_settings
 from app.config import Settings
+from app.services.cloud_activity import CloudActivity
 
 router = APIRouter()
 
@@ -22,6 +23,8 @@ class StatusResponse(BaseModel):
     microphone_active: bool
     screen_capture_active: bool
     cloud_processing_active: bool
+    # Cloud language model in use (while active) or configured (while idle).
+    cloud_provider: str | None = None
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -30,8 +33,12 @@ def health() -> HealthResponse:
 
 
 @router.get("/status", response_model=StatusResponse)
-def status(settings: Settings = Depends(get_current_settings)) -> StatusResponse:
-    # Nothing records, captures or goes to the cloud yet: indicators are False.
+def status(
+    settings: Settings = Depends(get_current_settings),
+    activity: CloudActivity = Depends(get_cloud_activity),
+) -> StatusResponse:
+    # Microphone and screen capture do not exist yet: always False.
+    cloud = activity.snapshot()
     return StatusResponse(
         app="langkreyolla",
         version=__version__,
@@ -39,5 +46,6 @@ def status(settings: Settings = Depends(get_current_settings)) -> StatusResponse
         port=settings.backend_port,
         microphone_active=False,
         screen_capture_active=False,
-        cloud_processing_active=False,
+        cloud_processing_active=cloud.active,
+        cloud_provider=cloud.provider,
     )

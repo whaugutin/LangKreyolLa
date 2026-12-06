@@ -92,7 +92,7 @@ def test_no_fill_without_explicit_confirmation(en, confirmed):
 def test_no_active_session():
     set_active_session(None)
     result = fill_field("id:full_name", "Ana Pierre", True)
-    assert result.success is False and "no authorized browser session" in result.error
+    assert result.success is False and "aucune page autorisée" in result.error
 
 
 # -- every supported type ------------------------------------------------------------
@@ -187,7 +187,7 @@ def test_french_form(session):
     assert fill_field("name:situation", "etudiant", True).inserted_value == "Étudiant"
     assert fill_field("id:adresse", "12, rue Capois, Port-au-Prince", True).success
     declaration = fill_field("id:declaration", "oui", True)
-    assert not declaration.success and "legal" in declaration.error
+    assert not declaration.success and "conditions" in declaration.error
     assert value_of(session, "declaration") is False
     assert_never_submitted(session, "etat")
 
@@ -198,17 +198,17 @@ def test_french_form(session):
 @pytest.mark.parametrize(
     ("field_id", "value", "words"),
     [
-        ("id:account_password", "fictional-password", "password"),
-        ("id:id_document", "C:/fake/passport.pdf", "file"),
-        ("id:accept_terms", "true", "legal"),
-        ("id:reference_code", "REF-9999", "disabled"),
-        ("unresolved:1", "anything", "identified"),
-        ("id:does_not_exist", "x", "unknown"),
-        ("id:birth_date", "17/05/1990", "YYYY-MM-DD"),
+        ("id:account_password", "fictional-password", "mot de passe"),
+        ("id:id_document", "C:/fake/passport.pdf", "fichier"),
+        ("id:accept_terms", "true", "conditions"),
+        ("id:reference_code", "REF-9999", "désactivé"),
+        ("unresolved:1", "anything", "identifié"),
+        ("id:does_not_exist", "x", "inconnu"),
+        ("id:birth_date", "17/05/1990", "AAAA-MM-JJ"),
         ("id:email", "not-an-email", "e-mail"),
         ("id:country", "Mexico", "options"),
         ("name:employment", "Retired", "options"),
-        ("id:newsletter", "maybe", "yes/no"),
+        ("id:newsletter", "maybe", "oui ou non"),
     ],
 )
 def test_validator_refusals_leave_the_page_untouched(en, field_id, value, words):
@@ -227,20 +227,20 @@ def test_validator_refusals_leave_the_page_untouched(en, field_id, value, words)
 def test_removed_field(en):
     js(en, "() => document.getElementById('full_name').remove()")
     result = fill_field("id:full_name", "Ana", True)
-    assert not result.success and "detect the form again" in result.error
+    assert not result.success and "relancez l'analyse" in result.error
 
 
 def test_field_turned_into_password(en):
     js(en, "() => document.getElementById('full_name').setAttribute('type', 'password')")
     result = fill_field("id:full_name", "Ana", True)
-    assert not result.success and "changed" in result.error
+    assert not result.success and "changé" in result.error
     assert value_of(en, "full_name") == ""
 
 
 def test_field_disabled_after_detection(en):
     js(en, "() => { document.getElementById('email').disabled = true; }")
     result = fill_field("id:email", "ana@example.org", True)
-    assert not result.success and "disabled" in result.error
+    assert not result.success and "désactivé" in result.error
 
 
 def test_field_hidden_after_detection(en):
@@ -252,34 +252,34 @@ def test_field_hidden_after_detection(en):
 def test_checkbox_label_rewritten_as_legal_agreement(en):
     js(en, "() => { document.querySelector('label[for=newsletter]').textContent = 'I accept the terms'; }")
     result = fill_field("id:newsletter", "true", True)
-    assert not result.success and "legal" in result.error
+    assert not result.success and "conditions" in result.error
     assert value_of(en, "newsletter") is False
 
 
 def test_text_label_rewritten_as_signature(en):
     js(en, "() => { document.querySelector('label[for=full_name]').textContent = 'Signature'; }")
     result = fill_field("id:full_name", "Ana Pierre", True)
-    assert not result.success and "signatures" in result.error
+    assert not result.success and "signature" in result.error
     assert value_of(en, "full_name") == ""
 
 
 def test_select_option_rewritten_as_legal_acceptance(en):
     js(en, "() => { document.querySelector('#country option[value=CA]').textContent = 'I accept the terms'; }")
     result = fill_field("id:country", "CA", True)
-    assert not result.success and "legal" in result.error
+    assert not result.success and "conditions" in result.error
     assert value_of(en, "country") == ""
 
 
 def test_option_removed_after_detection(en):
     js(en, "() => document.querySelector('#country option[value=CA]').remove()")
     result = fill_field("id:country", "Canada", True)
-    assert not result.success and "changed" in result.error
+    assert not result.success and "changé" in result.error
 
 
 def test_navigation_revokes_and_refuses(en):
     en.run_on_authorized_page(lambda page: page.goto((FORMS_DIR / "form_fr.html").as_uri()))
     result = fill_field("id:full_name", "Ana", True)
-    assert not result.success and "changed since it was authorized" in result.error
+    assert not result.success and "a changé depuis son autorisation" in result.error
 
 
 # -- the page reacts badly while filling ------------------------------------------------------
@@ -290,7 +290,7 @@ def test_page_rewriting_the_value_is_detected_and_rolled_back(en):
                 (e) => { e.target.value = e.target.value.toUpperCase(); })""")
     result = fill_field("id:full_name", "Ana Pierre", True)
     assert not result.success
-    assert "differs" in result.error and "restored" in result.error
+    assert "diffère" in result.error and "remise" in result.error
     assert value_of(en, "full_name") == ""
 
 
@@ -300,7 +300,7 @@ def test_browser_validation_rejection_is_rolled_back(en):
     en.detect()
     js(en, SPY)
     result = fill_field("id:full_name", "ana", True)
-    assert not result.success and "rejected" in result.error
+    assert not result.success and "rejeté" in result.error
     assert value_of(en, "full_name") == ""
 
 
@@ -310,7 +310,7 @@ def test_page_trying_to_submit_is_blocked(en):
     js(en, """() => document.getElementById('country').addEventListener('change',
                 () => document.getElementById('registration').requestSubmit())""")
     result = fill_field("id:country", "Canada", True)
-    assert not result.success and "submission was blocked" in result.error
+    assert not result.success and "l'envoi a été bloqué" in result.error
     assert_never_submitted(en)
     assert value_of(en, "country") == ""
 
@@ -324,7 +324,7 @@ def test_programmatic_form_submit_is_blocked(en):
     }""")
     url = en.current_url()
     result = fill_field("id:country", "Canada", True)
-    assert not result.success and "submission was blocked" in result.error
+    assert not result.success and "l'envoi a été bloqué" in result.error
     assert en.current_url() == url
     assert value_of(en, "country") == ""
 
@@ -343,7 +343,7 @@ def test_page_navigating_while_filling(en):
                 () => { location.href = url; })""", target)
     result = fill_field("id:full_name", "Ana", True)
     assert not result.success
-    assert "navigated" in result.error or "changed" in result.error
+    assert "changé d'adresse" in result.error or "changé" in result.error
 
 
 def test_closed_browser_is_reported(chromium):
@@ -351,7 +351,7 @@ def test_closed_browser_is_reported(chromium):
         open_form(own, "form_en.html")
         own.run_on_authorized_page(lambda page: page.close())
         result = FormFiller(own).fill("id:full_name", "Ana", True)
-        assert not result.success and "closed" in result.error
+        assert not result.success and "fermé" in result.error
 
 
 def test_form_filler_class_on_its_own_session(chromium):

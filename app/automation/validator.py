@@ -33,18 +33,21 @@ from app.models.schemas import FieldType
 MAX_VALUE_LENGTH = 2000
 
 _RESTRICTION_MESSAGES = {
-    Restriction.PASSWORD: "password fields are never filled; the user types the password",
-    Restriction.FILE_UPLOAD: "file uploads are never automated; the user chooses the file",
-    Restriction.PAYMENT: "payment fields are never filled; the user enters them",
-    Restriction.CAPTCHA: "CAPTCHA challenges are never answered by the assistant",
+    Restriction.PASSWORD: "l'assistant ne remplit jamais un mot de passe : tapez-le vous-même",
+    Restriction.FILE_UPLOAD: "l'assistant ne téléverse jamais de fichier : choisissez-le vous-même",
+    Restriction.PAYMENT: "l'assistant ne remplit jamais de données de paiement ou bancaires : saisissez-les vous-même",
+    Restriction.CAPTCHA: "l'assistant ne répond jamais à un CAPTCHA",
     Restriction.AUTHENTICATION: (
-        "verification and one-time codes are never entered by the assistant; the user types them"
+        "l'assistant ne saisit jamais de code de vérification : tapez-le vous-même"
     ),
     Restriction.LEGAL_AGREEMENT: (
-        "legal agreements, declarations and signatures are never completed on the "
-        "user's behalf; the user must do it themselves"
+        "l'assistant n'accepte jamais de conditions, de déclaration ni de signature "
+        "à votre place : faites-le vous-même"
     ),
 }
+
+# Shared with the filler's live check, so both refusals read the same.
+LEGAL_REFUSAL = "refusé : " + _RESTRICTION_MESSAGES[Restriction.LEGAL_AGREEMENT]
 
 _TRUE_WORDS = frozenset({"true", "yes", "oui", "wi", "checked", "check", "on", "1", "coche", "cochee"})
 _FALSE_WORDS = frozenset(
@@ -89,7 +92,10 @@ def validate_fill(
         FillRefused: with a message that never includes the value.
     """
     if confirmed is not True:
-        raise FillRefused("refused: the user has not explicitly confirmed this value")
+        raise FillRefused(
+            "refusé : cette valeur n'a pas été confirmée explicitement par l'utilisateur "
+            "(confirmed=True requis)"
+        )
     return plan_fill(detection, field_id, value)
 
 
@@ -101,13 +107,13 @@ def plan_fill(detection: FormDetection | None, field_id: str, value: object) -> 
         FillRefused: with a message that never includes the value.
     """
     if detection is None:
-        raise FillRefused("refused: no form has been detected on the authorized page")
+        raise FillRefused("refusé : aucun formulaire n'a été analysé sur la page autorisée")
     detected = detection.get(field_id) if isinstance(field_id, str) else None
     if detected is None:
-        raise FillRefused("refused: this field is unknown on the current page")
+        raise FillRefused("refusé : ce champ est inconnu sur la page actuelle")
     check_field_allowed(detected)
     if not isinstance(value, str):
-        raise FillRefused("refused: the value must be text")
+        raise FillRefused("refusé : la valeur doit être du texte")
     return _plan(detected, value)
 
 
@@ -115,26 +121,26 @@ def check_field_allowed(detected: DetectedField) -> None:
     """Refuse fields the assistant must never fill, whatever the value."""
     field = detected.field
     if detected.restriction is not None:
-        raise FillRefused("refused: " + _RESTRICTION_MESSAGES[detected.restriction])
+        raise FillRefused("refusé : " + _RESTRICTION_MESSAGES[detected.restriction])
     if not detected.resolved or detected.locator is None:
         raise FillRefused(
-            "refused: this field could not be identified reliably; ask the user to fill it"
+            "refusé : ce champ n'a pas pu être identifié de façon fiable ; remplissez-le vous-même"
         )
     if field.field_type is FieldType.UNSUPPORTED:
-        raise FillRefused("refused: this type of field is not supported; the user fills it")
+        raise FillRefused("refusé : ce type de champ n'est pas pris en charge ; remplissez-le vous-même")
     if detected.disabled:
-        raise FillRefused("refused: the field is disabled on the page")
+        raise FillRefused("refusé : le champ est désactivé sur la page")
     if detected.readonly:
-        raise FillRefused("refused: the field is read-only on the page")
+        raise FillRefused("refusé : le champ est en lecture seule sur la page")
 
 
 def _plan(detected: DetectedField, value: str) -> FillPlan:
     field = detected.field
     field_id = field.field_id
     if _CONTROL_CHARS.search(value):
-        raise FillRefused("refused: the value contains invisible control characters")
+        raise FillRefused("refusé : la valeur contient des caractères de contrôle invisibles")
     if len(value) > MAX_VALUE_LENGTH:
-        raise FillRefused(f"refused: the value is longer than {MAX_VALUE_LENGTH} characters")
+        raise FillRefused(f"refusé : la valeur dépasse {MAX_VALUE_LENGTH} caractères")
 
     match field.field_type:
         case FieldType.SELECT | FieldType.RADIO:
@@ -172,21 +178,21 @@ def _check_text(detected: DetectedField, value: str) -> str:
     field_type = detected.field.field_type
     text = value.strip()
     if not text:
-        raise FillRefused("refused: the value is empty")
+        raise FillRefused("refusé : la valeur est vide")
     if field_type is not FieldType.TEXTAREA and ("\n" in text or "\r" in text):
-        raise FillRefused("refused: this field accepts a single line only")
+        raise FillRefused("refusé : ce champ n'accepte qu'une seule ligne")
 
     constraints = detected.constraints
     if constraints is not None:
         if constraints.max_length is not None and len(text) > constraints.max_length:
-            raise FillRefused(f"refused: the page allows at most {constraints.max_length} characters")
+            raise FillRefused(f"refusé : la page accepte au plus {constraints.max_length} caractères")
         if constraints.min_length is not None and len(text) < constraints.min_length:
-            raise FillRefused(f"refused: the page requires at least {constraints.min_length} characters")
+            raise FillRefused(f"refusé : la page demande au moins {constraints.min_length} caractères")
 
     if field_type is FieldType.EMAIL and not _EMAIL.fullmatch(text):
-        raise FillRefused("refused: the value is not a valid e-mail address")
+        raise FillRefused("refusé : ce n'est pas une adresse e-mail valide")
     if field_type is FieldType.TEL and (not _TEL.fullmatch(text) or sum(c.isdigit() for c in text) < 4):
-        raise FillRefused("refused: the value is not a valid phone number")
+        raise FillRefused("refusé : ce n'est pas un numéro de téléphone valide")
     if field_type is FieldType.DATE:
         _check_date(text, detected)
     if field_type is FieldType.NUMBER:
@@ -198,11 +204,11 @@ def _check_text(detected: DetectedField, value: str) -> str:
 
 def _check_date(text: str, detected: DetectedField) -> None:
     if not _DATE.fullmatch(text):
-        raise FillRefused("refused: a date must be written YYYY-MM-DD")
+        raise FillRefused("refusé : une date s'écrit AAAA-MM-JJ (par exemple 1990-05-17)")
     try:
         day = date.fromisoformat(text)
     except ValueError:
-        raise FillRefused("refused: this date does not exist") from None
+        raise FillRefused("refusé : cette date n'existe pas") from None
     constraints = detected.constraints
     for bound, is_min in ((constraints and constraints.min, True), (constraints and constraints.max, False)):
         if not bound:
@@ -212,12 +218,12 @@ def _check_date(text: str, detected: DetectedField) -> None:
         except ValueError:
             continue  # the page's own bound is malformed; the browser check decides
         if (is_min and day < limit) or (not is_min and day > limit):
-            raise FillRefused(f"refused: the date must be {'on or after' if is_min else 'on or before'} {bound}")
+            raise FillRefused(f"refusé : la date doit être {'le ou après le' if is_min else 'le ou avant le'} {bound}")
 
 
 def _check_number(text: str, detected: DetectedField) -> None:
     if not _NUMBER.fullmatch(text):
-        raise FillRefused("refused: the value is not a number (use digits and a '.' for decimals)")
+        raise FillRefused("refusé : ce n'est pas un nombre (chiffres, avec un point pour les décimales)")
     number = float(text)
     constraints = detected.constraints
     for bound, is_min in ((constraints and constraints.min, True), (constraints and constraints.max, False)):
@@ -228,7 +234,7 @@ def _check_number(text: str, detected: DetectedField) -> None:
         except ValueError:
             continue
         if (is_min and number < limit) or (not is_min and number > limit):
-            raise FillRefused(f"refused: the number must be {'at least' if is_min else 'at most'} {bound}")
+            raise FillRefused(f"refusé : le nombre doit être {'au moins' if is_min else 'au plus'} {bound}")
 
 
 def _check_pattern(text: str, pattern: str) -> None:
@@ -237,7 +243,7 @@ def _check_pattern(text: str, pattern: str) -> None:
     except re.error:
         return  # JavaScript-only syntax: the browser validity check decides after filling
     if not compiled.fullmatch(text):
-        raise FillRefused("refused: the value does not have the format required by the page")
+        raise FillRefused("refusé : la valeur n'a pas le format demandé par la page")
 
 
 def _fold(text: str) -> str:
@@ -252,7 +258,7 @@ def _match_option(detected: DetectedField, value: str) -> int:
     values = detected.option_values or []
     wanted = value.strip()
     if not wanted:
-        raise FillRefused("refused: the value is empty")
+        raise FillRefused("refusé : la valeur est vide")
     for candidates in (
         [i for i, label in enumerate(labels) if label == wanted],
         [i for i, dom in enumerate(values) if dom == wanted],
@@ -262,8 +268,8 @@ def _match_option(detected: DetectedField, value: str) -> int:
         if len(candidates) == 1:
             return candidates[0]
         if len(candidates) > 1:
-            raise FillRefused("refused: the value matches several options; ask the user to choose")
-    raise FillRefused("refused: the value is not one of the options of this field")
+            raise FillRefused("refusé : la valeur correspond à plusieurs options ; choisissez-en une")
+    raise FillRefused("refusé : la valeur ne fait pas partie des options de ce champ")
 
 
 def _match_options(detected: DetectedField, value: str) -> list[int]:
@@ -274,14 +280,14 @@ def _match_options(detected: DetectedField, value: str) -> list[int]:
         try:
             parsed = json.loads(text)
         except json.JSONDecodeError:
-            raise FillRefused("refused: the list of options is malformed") from None
+            raise FillRefused("refusé : la liste d'options est mal formée") from None
         if not isinstance(parsed, list) or not all(isinstance(i, str) for i in parsed):
-            raise FillRefused("refused: the list of options must contain text only")
+            raise FillRefused("refusé : la liste d'options ne doit contenir que du texte")
         items = parsed
     else:
         items = [part for part in text.split(";") if part.strip()]
         if not items:
-            raise FillRefused("refused: the value is empty; use [] to uncheck every option")
+            raise FillRefused("refusé : la valeur est vide ; utilisez [] pour tout décocher")
     indexes: list[int] = []
     for item in items:
         index = _match_option(detected, item)
@@ -296,4 +302,4 @@ def _parse_bool(value: str) -> bool:
         return True
     if word in _FALSE_WORDS:
         return False
-    raise FillRefused("refused: a checkbox needs a yes/no value (true/false, oui/non, wi/non)")
+    raise FillRefused("refusé : une case attend oui ou non (oui/non, wi/non, true/false)")
