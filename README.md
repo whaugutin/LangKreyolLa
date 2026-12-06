@@ -15,7 +15,7 @@ Projet réalisé pour l'**Ayiti AI Hackathon 2026** par l'équipe LangKreyolLa.
 | Phase | Contenu | État |
 |---|---|---|
 | 0 | Audit de l'environnement et plan | Fait |
-| 1 | Fondations : FastAPI, interface PySide6, config, logs, tests | À faire |
+| 1 | Fondations : FastAPI, interface PySide6, config, logs, tests | Fait |
 | 2 | Connexion au navigateur et détection des champs (Playwright) | À faire |
 | 4 | Explication des questions et interprétation des réponses (LLM) | À faire |
 | 7 | Mise en correspondance et remplissage après confirmation | À faire |
@@ -102,42 +102,22 @@ langkreyolla/
 
 ---
 
-## Installation (prévue, dès la Phase 1)
+## Installation
 
-Prérequis :
-
-- Windows 10 ou 11
-- Python **3.12 (64 bits)**. Python 3.14 n'est pas recommandé : la compatibilité de PySide6 et de PaddleOCR n'y est pas garantie.
-- Git
+Prérequis : Windows 10 ou 11, Git, uv et Python **3.12 (64 bits)**. Python 3.14 n'est pas recommandé.
 
 ```powershell
-# Récupérer le projet
-git clone https://github.com/<organisation>/langkreyolla.git
-cd langkreyolla
-
-# Environnement virtuel avec Python 3.12
-py -3.12 -m venv .venv
+git clone https://github.com/whaugutin/LangKreyolLa.git
+cd LangKreyolLa
+uv python install 3.12
+uv venv --python 3.12 .venv
 .\.venv\Scripts\Activate.ps1
-
-# Dépendances
-pip install -r requirements.txt
-playwright install chromium
-
-# Configuration
-copy .env.example .env
-# Puis renseigner GROQ_API_KEY dans .env (ne jamais la committer)
-
-# Lancer l'application
-python -m app.main
-
-# Lancer les tests
-pytest
+uv pip install -r requirements.txt
+python -m app.main     # lance le backend local et la fenêtre
+python -m pytest -q    # lance les tests
 ```
 
-Si PowerShell refuse d'activer l'environnement : `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
-
-Ces commandes seront validées et corrigées à la livraison de la Phase 1. Les fichiers `requirements.txt` et `.env.example` n'existent pas encore.
-
+Détails et dépannage : [docs/installation.md](docs/installation.md).
 ### Clé API
 
 Le niveau gratuit de Groq est limité par organisation : **chaque développeur utilise sa propre clé**, stockée uniquement dans `.env` (ignoré par Git).
@@ -186,4 +166,3 @@ Pytest, sans dépendre d'une API payante pour les tests unitaires (les services 
 ## Licence
 
 À définir. Les licences des modèles utilisés (Oswald ASR, Qwen3-TTS Kreyòl, etc.) doivent être vérifiées avant toute redistribution.
-"# LangKreyolLa" 
