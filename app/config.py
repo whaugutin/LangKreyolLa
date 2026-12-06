@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     groq_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
+    tts_model_dir: str | None = None
+    tts_voice: str = "female1"
+    asr_model_dir: str | None = None
+    llama_cpp_dir: str | None = None
 
     @field_validator("backend_host")
     @classmethod
