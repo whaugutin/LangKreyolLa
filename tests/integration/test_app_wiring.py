@@ -110,8 +110,7 @@ def test_simple_form_is_fully_filled(controller):
     wf = make_workflow(controller)
     assert wf.observe(None).ok
     assert [(f.field_id, f.label, f.field_type.value, f.required) for f in wf.fields] == [
-        ("id:nom", "Nom", "text", True),
-        ("id:prenom", "Prénom", "text", True),
+        ("id:nom", "Nom Complet", "text", True),
         ("id:telephone", "Téléphone", "tel", False),
         ("id:date_naissance", "Date de naissance", "date", True),
         ("id:pays", "Pays de résidence", "select", True),
@@ -121,8 +120,7 @@ def test_simple_form_is_fully_filled(controller):
     assert wf.state.form_language == "fr"
 
     answers = {
-        "id:nom": ("Pierre", "Pierre"),
-        "id:prenom": ("Ana", "Ana"),
+        "id:nom": ("Ana Pierre", "Ana Pierre"),
         "id:telephone": ("+509 3712 3456", "+509 3712 3456"),
         "id:date_naissance": ("1990-05-17", "1990-05-17"),
         "id:pays": ("haiti", "Haïti"),
@@ -139,12 +137,11 @@ def test_simple_form_is_fully_filled(controller):
 
     values = page_js(controller, """() => ({
         nom: document.getElementById('nom').value,
-        prenom: document.getElementById('prenom').value,
         pays: document.getElementById('pays').value,
         date: document.getElementById('date_naissance').value,
         etat: document.getElementById('etat').textContent,
     })""")
-    assert values == {"nom": "Pierre", "prenom": "Ana", "pays": "HT", "date": "1990-05-17", "etat": ""}
+    assert values == {"nom": "Ana Pierre", "pays": "HT", "date": "1990-05-17", "etat": ""}
 
 
 def test_panel_offers_the_three_test_forms():
