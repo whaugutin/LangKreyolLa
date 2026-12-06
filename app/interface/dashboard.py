@@ -1,4 +1,4 @@
-"""Main window: backend state and privacy indicators.
+"""Main window: backend state, privacy indicators and the session view.
 
 HTTP calls run in a worker thread (QThreadPool); the UI thread only displays.
 """
@@ -19,6 +19,7 @@ CLOUD_ON = "Cloud : traitement en cours (données envoyées)"
 
 _ACTIVE_STYLE = "color: #b00020; font-weight: bold;"
 _IDLE_STYLE = "color: #555555;"
+_BANNER_STYLE = "background: #fff3cd; color: #664d03; padding: 6px;"
 
 
 def state_online(version: str | None) -> str:
@@ -45,13 +46,17 @@ class Dashboard(QMainWindow):
         base_url: str,
         poll_interval_ms: int = 2000,
         autostart: bool = True,
+        session_view: QWidget | None = None,
+        banner: str | None = None,
     ) -> None:
         super().__init__()
         self._base_url = base_url
         self._task: _StatusTask | None = None
+        self._keep: _StatusTask | None = None
+        self._session_view = session_view
 
         self.setWindowTitle("LangKreyolLa")
-        self.setMinimumSize(440, 260)
+        self.setMinimumSize(440, 260 if session_view is None else 640)
 
         title = QLabel("LangKreyolLa")
         title.setStyleSheet("font-size: 22px; font-weight: bold;")
@@ -61,14 +66,21 @@ class Dashboard(QMainWindow):
         self.cloud_label = QLabel(CLOUD_OFF)
 
         layout = QVBoxLayout()
+        layout.addWidget(title)
+        if banner:
+            self.banner_label = QLabel(banner)
+            self.banner_label.setStyleSheet(_BANNER_STYLE)
+            self.banner_label.setWordWrap(True)
+            layout.addWidget(self.banner_label)
         for widget in (
-            title,
             self.state_label,
             self.mic_label,
             self.capture_label,
             self.cloud_label,
         ):
             layout.addWidget(widget)
+        if session_view is not None:
+            layout.addWidget(session_view)
         layout.addStretch()
         central = QWidget()
         central.setLayout(layout)
@@ -89,6 +101,7 @@ class Dashboard(QMainWindow):
         task.setAutoDelete(False)
         task.signals.finished.connect(self._on_finished)
         self._task = task
+        self._keep = task  # keep the runnable alive until the next check
         QThreadPool.globalInstance().start(task)
 
     def _on_finished(self, status: object) -> None:
@@ -114,5 +127,7 @@ class Dashboard(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802 (Qt naming)
         self._timer.stop()
+        if self._session_view is not None:
+            self._session_view.shutdown()
         QThreadPool.globalInstance().waitForDone(3000)
         super().closeEvent(event)
