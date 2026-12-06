@@ -4,10 +4,19 @@ import pytest
 
 from app.automation.form_detector import detect_fields
 from app.automation.form_filler import fill_field
+from app.intelligence import form_interpreter
 from app.intelligence.form_interpreter import explain, interpret
-from app.intelligence.providers import LanguageDetectionProvider, LanguageModelProvider
+from app.intelligence.providers import (
+    LanguageDetectionProvider,
+    LanguageModelProvider,
+    LanguageModelUnavailableError,
+)
 from app.models.schemas import FormField
 from app.speech.providers import SpeechRecognitionProvider, SpeechSynthesisProvider
+
+
+def _no_provider():
+    raise LanguageModelUnavailableError("no key")
 
 
 def _params(fn):
@@ -27,9 +36,17 @@ def test_stubs_raise_not_implemented():
         detect_fields(None)
     with pytest.raises(NotImplementedError):
         fill_field("a", "x", False)
-    with pytest.raises(NotImplementedError):
+
+
+def test_intelligence_fails_cleanly_without_a_language_model(monkeypatch):
+    # Member 3: implemented. With no provider injected and no key, it must
+    # fail with LanguageModelUnavailableError, never pretend to work.
+    monkeypatch.setattr(form_interpreter, "_provider", None)
+    monkeypatch.setattr(form_interpreter, "_default_provider", _no_provider)
+    field = FormField(field_id="a", field_type="text", question="Name?")
+    with pytest.raises(LanguageModelUnavailableError):
         explain(field)
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(LanguageModelUnavailableError):
         interpret(field, "x")
 
 
