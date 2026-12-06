@@ -11,7 +11,7 @@ L'assistant peut lire à voix haute ses explications en kreyòl. La voix est **f
 
 Le crédit est obligatoire (CC-BY-4.0) : il figure aussi dans le README.
 
-Le modèle tourne **sur le processeur de l'ordinateur** (`is_cloud = False`), à partir de fichiers téléchargés une fois dans `models/fatiman-tts-v1`. Aucun texte n'est envoyé à un service en ligne pour la synthèse.
+Le modèle tourne **sur le processeur de l'ordinateur** (`is_cloud = False`), à partir de fichiers téléchargés une fois dans `models/fatiman-tts-v1`. Aucun texte n'est envoyé à un service en ligne pour la synthèse : un essai avec `HF_HUB_OFFLINE=1` et toutes les connexions réseau bloquées a chargé le modèle et produit l'audio sans aucune tentative de connexion.
 
 ## Installation
 
@@ -21,7 +21,7 @@ Le modèle tourne **sur le processeur de l'ordinateur** (`is_cloud = False`), à
    .venv\Scripts\python.exe -m pip install -e ".[voice]"
    ```
 
-   Selon PyPI, le 6 décembre 2026, le téléchargement représente environ 174 Mo (dont torch 2.15.0 : 121 Mo), plus quelques petites dépendances secondaires. La place occupée une fois installé est plus grande ; elle n'a pas encore été mesurée.
+   Selon PyPI, le 6 décembre 2026, le téléchargement représente environ 174 Mo (dont torch 2.15.0 : 121 Mo), plus quelques petites dépendances secondaires. Une fois installé, torch occupe 552 Mo.
 
 2. Vérifier ce qui va être téléchargé, sans rien télécharger :
 
@@ -81,7 +81,18 @@ if not result.ok:
 ## Limites connues
 
 - **Les chiffres sont mal lus.** La fiche du modèle demande d'écrire les nombres en lettres avant la synthèse (`17` → `disèt`). LangKreyolLa ne contient **pas** de convertisseur chiffres → lettres kreyòl : les règles existantes lisent les nombres, elles ne les écrivent pas. Les phrases à lire doivent donc éviter les chiffres, ou ce convertisseur devra être écrit et relu par un locuteur kreyòl.
-- **Latence et RAM :** à mesurer sur la machine de démonstration (voir le rapport de l'essai réel). Le modèle pèse 1,25 Gio en float32 ; prévoir au moins autant de RAM libre.
+- **Latence et RAM** (mesurées le 6 décembre 2026 sur le poste de développement de Membre 3, Windows 11, 15,7 Gio de RAM ; **pas** sur la machine de démonstration i3 / 12 Go, à mesurer) :
+
+  | Mesure | Valeur |
+  |---|---|
+  | Chargement du modèle (premier appel) | 12,5 s |
+  | RAM du processus après chargement | ≈ 1,75 Gio (pic : 2,9 Gio) |
+  | Premier morceau audio généré | 0,6 à 1,0 s après le début de la synthèse |
+  | Synthèse complète | 4,5 s pour 2,4 s d'audio ; 7,3 s pour 4,2 s d'audio |
+  | `Speaker.speak` (synthèse + lecture) | 8,1 s pour une question courte |
+
+  La synthèse est **plus lente que le temps réel** sur ce processeur. `Speaker` attend la fin de la synthèse avant de jouer le son : l'utilisateur entend donc la phrase après la synthèse complète, pas après le premier morceau. Une lecture en continu (streaming) serait une amélioration future.
+- **Encodage sous Windows :** pocket-tts 3.3.0 ouvre son fichier de configuration YAML sans préciser l'encodage, ce qui échoue sous Windows avec les guillemets typographiques de la configuration Fatiman (`UnicodeDecodeError`). LangKreyolLa contourne le problème en écrivant une configuration en ASCII (`ascii_config`).
 - **Un seul gros modèle à la fois :** ne pas charger la synthèse et la reconnaissance vocale en même temps sur une machine à 12 Go de RAM.
 - **Lecture audio :** uniquement sous Windows (`winsound`). L'arrêt utilise `PlaySound(None, 0)` ; son effet sur un son lu de façon synchrone dans un autre fil n'est pas encore vérifié.
 
