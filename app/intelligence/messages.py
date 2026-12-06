@@ -27,3 +27,9 @@ NO_QUESTION = "Fòmilè a pa bay okenn kesyon pou chan sa a."
 
 # Appended to the explanation of a required field.
 REQUIRED_SUFFIX = "(Kesyon sa a obligatwa.)"
+
+# Number, date or phone answered without any digit, and no local rule was sure:
+# the model's reading of number words is not trusted (it turned "vennsenk" into 55).
+WRITE_NUMBER_IN_DIGITS = "Tanpri ekri nimewo a ak chif, pa egzanp 25."
+WRITE_DATE_IN_DIGITS = "Tanpri ekri dat la ak chif, pa egzanp 12 me 1990."
+WRITE_PHONE_IN_DIGITS = "Tanpri ekri nimewo telefòn nan ak chif, pa egzanp 3712 3456."
