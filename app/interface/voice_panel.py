@@ -14,6 +14,7 @@ where the user reads and corrects it, then clicks "Envoyer".
 """
 
 from collections.abc import Callable
+from pathlib import Path
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, QTimer, Signal
 
@@ -142,13 +143,20 @@ class VoiceController(QObject):
         if self.available and callable(load):
             self._submit(lambda: load() or SpeakResult(True), lambda _result: None)
 
-    def speak(self, text: str) -> bool:
-        """Start speaking `text`; False if busy, unavailable or empty."""
+    def speak(self, text: str, cache: Path | None = None) -> bool:
+        """Start speaking `text`; False if busy, unavailable or empty.
+
+        `cache` is passed to the speaker only for fixed texts (the greeting).
+        """
         if self.speaker is None or self.speaking or not text.strip():
             return False
         self.speaking = True
         self.started.emit()
-        self._submit(lambda: self.speaker.speak(text), self._on_finished)
+        if cache is None:
+            job = lambda: self.speaker.speak(text)  # noqa: E731
+        else:
+            job = lambda: self.speaker.speak(text, cache=cache)  # noqa: E731
+        self._submit(job, self._on_finished)
         return True
 
     def _on_finished(self, result: object) -> None:

@@ -345,10 +345,20 @@ class Speaker:
         self._stop_playback = stop_playback
         self.enabled = enabled
 
-    def speak(self, text: str) -> SpeakResult:
-        """Synthesize and play `text`. Returns a French message on failure."""
+    def speak(self, text: str, cache: Path | None = None) -> SpeakResult:
+        """Synthesize and play `text`. Returns a French message on failure.
+
+        With `cache` (fixed texts only, such as the greeting), the WAV is read
+        from that file when present, and written there after a synthesis.
+        """
         if not self.enabled:
             return SpeakResult(False, "La voix est désactivée.")
+        if cache is not None and cache.is_file():
+            try:
+                self._play(cache.read_bytes())
+                return SpeakResult(True)
+            except Exception as exc:
+                logger.warning("speak: cached playback failed (%s)", type(exc).__name__)
         try:
             if self.provider is None or not self.provider.is_available():
                 return SpeakResult(
@@ -363,6 +373,12 @@ class Speaker:
         except Exception as exc:
             logger.warning("speak: synthesis failed (%s)", type(exc).__name__)
             return SpeakResult(False, f"La synthèse vocale a échoué. {TEXT_STAYS}")
+        if cache is not None:
+            try:
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                cache.write_bytes(audio)
+            except OSError as exc:
+                logger.warning("speak: cache not written (%s)", type(exc).__name__)
         try:
             self._play(audio)
         except Exception as exc:

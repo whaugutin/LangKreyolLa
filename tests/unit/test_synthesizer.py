@@ -404,3 +404,32 @@ def test_ascii_config_survives_a_cp1252_reader(tmp_path):
     config = yaml.safe_load(text.encode("ascii").decode("cp1252"))
     assert config["weights_path"] == f"{tmp_path.resolve().as_posix()}/model.safetensors"
     assert config["replace_characters"] == {"“": "", "«": "", "’": "'"}
+
+
+# --- cached fixed texts (startup greeting) -----------------------------------------------------
+
+
+class _CountingProvider:
+    name = "count"
+    is_cloud = False
+
+    def __init__(self):
+        self.calls = 0
+
+    def is_available(self):
+        return True
+
+    def synthesize(self, text, language="ht"):
+        self.calls += 1
+        return wav_bytes([0.0] * 240, 24000)
+
+
+def test_greeting_is_synthesized_once_then_read_from_cache(tmp_path):
+    played = []
+    provider = _CountingProvider()
+    speaker = Speaker(provider, played.append)
+    cache = tmp_path / "cache" / "greeting.wav"
+    assert speaker.speak("Bonjou", cache=cache).ok
+    assert speaker.speak("Bonjou", cache=cache).ok
+    assert provider.calls == 1 and cache.is_file() and len(played) == 2
+    assert played[0] == played[1]

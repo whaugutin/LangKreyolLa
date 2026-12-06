@@ -21,7 +21,7 @@ from app.config import get_settings
 from app.interface.browser_panel import AssistantView
 from app.interface.dashboard import Dashboard
 from app.interface.session_view import SessionView
-from app.interface.splash import MIN_VISIBLE_MS, build_splash
+from app.interface.splash import GREETING, MIN_VISIBLE_MS, build_splash
 from app.interface.voice_panel import VoiceController
 from app.logging_config import setup_logging
 from app.orchestrator.agent import Agent
@@ -114,7 +114,9 @@ def main() -> int:
     )
     if voice.available:
         logger.info("voice output available: provider=%s cloud=%s", tts.name, tts.is_cloud)
-        voice.preload()
+        # Spoken greeting; it also loads the model. Synthesized once, then cached.
+        voice.speak(GREETING, cache=PROJECT_ROOT / "models" / "cache" / f"greeting_{tts.voice}.wav")
+        voice.preload()  # queued after the greeting: the first "Écouter" stays fast
     else:
         logger.info("voice output unavailable: %s", tts.unavailable_reason())
     if voice.can_record:
