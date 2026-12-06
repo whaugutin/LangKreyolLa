@@ -5,7 +5,7 @@ plays synchronously: it blocks until the sound ends. It therefore refuses
 to run on the main (UI) thread; call it from a worker thread.
 
 `stop()` asks Windows to stop the waveform sound of this process
-(`PlaySound(None, ...)`). Nothing is written to disk.
+(`PlaySound(None, 0)`). Nothing is written to disk.
 """
 
 import logging
@@ -64,6 +64,6 @@ def stop() -> None:
     """
     winsound = _load_winsound()
     try:
-        winsound.PlaySound(None, winsound.SND_PURGE)
+        winsound.PlaySound(None, 0)  # documented way to stop; SND_PURGE is obsolete
     except Exception as exc:
         raise PlaybackError(f"stop failed ({type(exc).__name__})") from exc
