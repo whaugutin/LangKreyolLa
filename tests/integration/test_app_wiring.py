@@ -127,7 +127,7 @@ def test_value_refused_by_the_validator_before_confirmation(controller):
     wf.explain_current()
     step = wf.submit_answer("17/05/1990")
     assert step.ok is False
-    assert "ne peut pas être utilisée" in step.message and "YYYY-MM-DD" in step.message
+    assert "ne peut pas être utilisée" in step.message and "AAAA-MM-JJ" in step.message
     assert "17/05/1990" not in step.message
     assert wf.state.current_status is SessionStatus.AWAITING_RESPONSE
     assert wf.pending_proposal is None
@@ -205,6 +205,7 @@ def test_panel_opens_then_asks_permission(controller, qapp, answer):
             assert panel.status_label.text() == ui.STATUS_NOT_AUTHORIZED
     finally:
         panel.shutdown()
+        panel.deleteLater()
 
 
 def test_panel_shows_errors(controller, qapp):
@@ -219,6 +220,7 @@ def test_panel_shows_errors(controller, qapp):
         assert controller.authorized_url is None
     finally:
         panel.shutdown()
+        panel.deleteLater()
 
 
 def test_permission_text_names_the_page_and_the_rules():
@@ -227,6 +229,23 @@ def test_permission_text_names_the_page_and_the_rules():
     text = permission_text("https://example.org/form")
     assert "https://example.org/form" in text
     assert "confirmation" in text and "jamais" in text
+
+
+def test_skip_reasons_on_the_english_form(controller):
+    controller.open(str(FORMS_DIR / "form_en.html"))
+    controller.authorize()
+    wf = make_workflow(controller)
+    wf.observe(None)
+    reasons = {f.field_id: controller.skip_reason(f.field_id) for f in wf.skipped_fields}
+    assert reasons == {
+        "id:account_password": "mot de passe",
+        "id:id_document": "fichier à téléverser",
+        "id:reference_code": "champ désactivé",
+        "unresolved:1": "champ non identifié de façon fiable",
+        "id:accept_terms": "conditions, déclaration ou signature",
+    }
+    assert controller.skip_reason("id:full_name") is not None  # fillable: reason unused
+    assert controller.skip_reason("id:nothing") is None
 
 
 def test_unsupported_type_for_restricted_fields(controller):

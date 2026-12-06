@@ -182,7 +182,8 @@ def describe_error(block: str, exc: Exception) -> str:
 
     if isinstance(exc, FillRefused):
         # The validator's reason never quotes the value (it is safe to show).
-        return f"Le contrôle de sécurité l'a refusée ({exc})."
+        reason = str(exc).removeprefix("refusé : ")
+        return f"Contrôle de sécurité : {reason}."
     for kinds, message in known:
         if isinstance(exc, kinds):
             return message
@@ -200,6 +201,8 @@ class Workflow:
         self.state = state
         self.fields: list[FormField] = []
         self.skipped: list[str] = []
+        # Fields left to the user (shown in the interface), in form order.
+        self.skipped_fields: list[FormField] = []
         self.filled: set[str] = set()
         self.explanation: str | None = None
         self._proposals: dict[str, Proposal] = {}
@@ -253,7 +256,8 @@ class Workflow:
             return StepResult(False, f"Analyse du formulaire impossible. {error}")
 
         self.fields = [f for f in detected if f.field_type is not FieldType.UNSUPPORTED]
-        self.skipped = [f.field_id for f in detected if f.field_type is FieldType.UNSUPPORTED]
+        self.skipped_fields = [f for f in detected if f.field_type is FieldType.UNSUPPORTED]
+        self.skipped = [f.field_id for f in self.skipped_fields]
         self.filled.clear()
         self._proposals.clear()
         self.explanation = None

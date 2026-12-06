@@ -153,3 +153,5 @@ def test_session_labels_are_plain_text():
         view.confirmation.proposed_value,
     ]
     assert all(label.textFormat() == Qt.TextFormat.PlainText for label in labels)
+    view.shutdown()
+    view.deleteLater()
