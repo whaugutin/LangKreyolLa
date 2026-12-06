@@ -15,7 +15,9 @@ def _answer_and_confirm(wf, text):
 
 def test_blocks_have_no_submit_capability():
     names = {f.name for f in dataclasses.fields(Blocks)}
-    assert names == {"detect_fields", "fill_field", "explain", "interpret"}
+    # assert names == {"detect_fields", "fill_field", "explain", "interpret"}
+    # `preview` only checks a value against the field; nothing can submit a form.
+    assert names == {"detect_fields", "fill_field", "explain", "interpret", "preview"}
 
 
 def test_full_text_journey_with_stubs():
