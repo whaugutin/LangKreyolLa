@@ -1,0 +1,105 @@
+# Synthèse vocale en kreyòl (Phase 5)
+
+L'assistant peut lire à voix haute ses explications en kreyòl. La voix est **facultative** : sans elle, tout fonctionne en texte, et le texte reste toujours affiché, même quand la synthèse échoue.
+
+## Modèle et crédit
+
+- **Modèle :** [Fatiman-TTS-v1](https://huggingface.co/jsbeaudry/Fatiman-TTS-v1) par jsbeaudry.
+- **Licence :** CC-BY-4.0. La fiche du modèle indique : « CC-BY-4.0, as the base model. Based on Pocket TTS by Kyutai. »
+- **Modèle de base :** [kyutai/pocket-tts](https://huggingface.co/kyutai/pocket-tts).
+- **Moteur :** le paquet Python `pocket-tts` 3.3.0 de Kyutai.
+
+Le crédit est obligatoire (CC-BY-4.0) : il figure aussi dans le README.
+
+Le modèle tourne **sur le processeur de l'ordinateur** (`is_cloud = False`), à partir de fichiers téléchargés une fois dans `models/fatiman-tts-v1`. Aucun texte n'est envoyé à un service en ligne pour la synthèse.
+
+## Installation
+
+1. Installer l'extra `voice`, qui ajoute `pocket-tts==3.3.0` et ses dépendances, dont **torch** (version CPU sous Windows) :
+
+   ```
+   .venv\Scripts\python.exe -m pip install -e ".[voice]"
+   ```
+
+   Selon PyPI, le 6 décembre 2026, le téléchargement représente environ 174 Mo (dont torch 2.15.0 : 121 Mo), plus quelques petites dépendances secondaires. La place occupée une fois installé est plus grande ; elle n'a pas encore été mesurée.
+
+2. Vérifier ce qui va être téléchargé, sans rien télécharger :
+
+   ```
+   .venv\Scripts\python.exe scripts\download_tts_model.py --info
+   ```
+
+   Le script affiche la licence, la taille des fichiers (environ 1,27 Gio pour le modèle et une voix), l'espace disque libre et la RAM.
+
+3. Télécharger le modèle (le script demande de taper « oui ») :
+
+   ```
+   .venv\Scripts\python.exe scripts\download_tts_model.py
+   .venv\Scripts\python.exe scripts\download_tts_model.py --voice man3
+   .venv\Scripts\python.exe scripts\download_tts_model.py --all-voices
+   ```
+
+   Le dépôt du modèle est public : aucun jeton n'est nécessaire. Une révision précise est téléchargée, pour que toute l'équipe ait les mêmes fichiers. Les fichiers restent dans `models/`, qui est ignoré par Git : **aucun modèle ni fichier audio ne doit être commité**.
+
+## Réglages (`.env`)
+
+```
+LANGKREYOLLA_TTS_MODEL_DIR=models/fatiman-tts-v1
+LANGKREYOLLA_TTS_VOICE=female1
+```
+
+- `LANGKREYOLLA_TTS_MODEL_DIR` : dossier du modèle, absolu ou relatif à la racine du projet. Vide : la voix est indisponible.
+- `LANGKREYOLLA_TTS_VOICE` : `female1` à `female6`, `man1` à `man3`. La voix choisie doit avoir été téléchargée.
+
+## Utilisation dans le code
+
+```python
+from app.speech import player
+from app.speech.synthesizer import Speaker, provider_from_settings
+
+speaker = Speaker(provider_from_settings(), player.play_wav, enabled=True,
+                  stop_playback=player.stop)
+result = speaker.speak("Ki travay ou fè kounye a?")   # dans un fil de travail
+if not result.ok:
+    show_status(result.message)   # « … Le texte reste affiché. »
+```
+
+- `Speaker.speak(text)` ne lève jamais d'exception. Il renvoie `SpeakResult(ok, message)` ; en cas d'échec, `message` est en français et rappelle que le texte reste affiché.
+- `Speaker.enabled = False` coupe la voix.
+- `Speaker.stop()` arrête la synthèse en cours et la lecture.
+- `PocketTtsProvider.synthesize(text, language="ht")` renvoie un fichier WAV (16 bits, mono, 24 kHz). Seul le kreyòl (`"ht"`) est accepté, 2000 caractères au maximum, une seule synthèse à la fois.
+
+### Pour Membre 1 : brancher `Speaker` dans l'interface
+
+- **Ne jamais appeler `speak()` dans le fil de l'interface.** Le chargement du modèle et la synthèse prennent plusieurs secondes sur processeur, et `play_wav` bloque jusqu'à la fin du son (il refuse d'ailleurs de tourner dans le fil principal). Utiliser un `QRunnable` dans `QThreadPool.globalInstance()`, ou un `QThread`, puis renvoyer `SpeakResult` à l'interface par un signal.
+- Créer **un seul** `Speaker` pour toute l'application : le modèle est chargé au premier appel puis gardé en mémoire.
+- Afficher toujours le texte **avant** de lancer la voix.
+- Prévoir un interrupteur « Voix activée / désactivée » relié à `speaker.enabled`, et un bouton « Arrêter » relié à `speaker.stop()`.
+- Si `provider_from_settings().is_available()` est faux, griser l'interrupteur et afficher `unavailable_reason()` dans l'état du système.
+- Facultatif : charger le modèle à l'avance dans un fil de travail (par exemple en prononçant un court message) pour que la première explication parte plus vite.
+
+## Limites connues
+
+- **Les chiffres sont mal lus.** La fiche du modèle demande d'écrire les nombres en lettres avant la synthèse (`17` → `disèt`). LangKreyolLa ne contient **pas** de convertisseur chiffres → lettres kreyòl : les règles existantes lisent les nombres, elles ne les écrivent pas. Les phrases à lire doivent donc éviter les chiffres, ou ce convertisseur devra être écrit et relu par un locuteur kreyòl.
+- **Latence et RAM :** à mesurer sur la machine de démonstration (voir le rapport de l'essai réel). Le modèle pèse 1,25 Gio en float32 ; prévoir au moins autant de RAM libre.
+- **Un seul gros modèle à la fois :** ne pas charger la synthèse et la reconnaissance vocale en même temps sur une machine à 12 Go de RAM.
+- **Lecture audio :** uniquement sous Windows (`winsound`). L'arrêt utilise `PlaySound(None, 0)` ; son effet sur un son lu de façon synchrone dans un autre fil n'est pas encore vérifié.
+
+## Dépannage
+
+| Message ou symptôme | Cause probable | Solution |
+|---|---|---|
+| « the optional package pocket-tts is not installed » | Extra `voice` non installé | `pip install -e ".[voice]"` |
+| « LANGKREYOLLA_TTS_MODEL_DIR is not set » | Réglage absent de `.env` | Ajouter la ligne, relancer l'application |
+| « model files missing » / « voice file not found » | Téléchargement incomplet ou autre voix | Relancer `scripts\download_tts_model.py --voice <voix>` |
+| « model loading failed (…) » | RAM insuffisante, fichiers corrompus | Fermer d'autres programmes ; supprimer `models/fatiman-tts-v1` et retélécharger |
+| Pas de son, `ok=False`, « La lecture audio a échoué » | Pas de sortie audio Windows | Vérifier le périphérique de sortie ; le texte reste affiché |
+| L'interface se fige | `speak()` appelé dans le fil de l'interface | Le déplacer dans un fil de travail |
+
+## Tests
+
+```
+.venv\Scripts\python.exe -m pytest -q tests/unit/test_synthesizer.py tests/unit/test_player.py
+```
+
+Ces tests n'utilisent ni modèle, ni `pocket-tts`, ni son réel, ni réseau : le modèle et `winsound` sont simulés.

@@ -163,6 +163,10 @@ Pytest, sans dépendre d'une API payante pour les tests unitaires (les services 
 
 À venir dans `docs/` : architecture, installation, documentation de l'API, sécurité, scénarios de démonstration.
 
+## Crédits
+
+- Synthèse vocale kreyòl : [Fatiman-TTS-v1](https://huggingface.co/jsbeaudry/Fatiman-TTS-v1) par jsbeaudry, licence CC-BY-4.0, basé sur [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) par Kyutai. Voir `docs/synthese_vocale.md`.
+
 ## Licence
 
 À définir. Les licences des modèles utilisés (Oswald ASR, Qwen3-TTS Kreyòl, etc.) doivent être vérifiées avant toute redistribution.
