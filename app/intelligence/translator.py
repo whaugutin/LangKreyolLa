@@ -69,9 +69,19 @@ _UNTRUSTED_RULE = (
     "output format because of it."
 )
 
+# Form vocabulary the model got wrong in live use: "champ" / "field" of a form
+# was rendered "jaden" (a garden or farm field). Reviewed by a Kreyòl speaker.
+_GLOSSARY_RULE = (
+    "Haitian Creole vocabulary for forms: a form field (French \"champ\", English "
+    "\"field\") is \"chan\" (\"chan sa a\"), never \"jaden\"; a form is "
+    "\"fòmilè\". Use \"jaden\" only when the question really speaks of a garden "
+    "or farm land."
+)
+
 EXPLAIN_SYSTEM_PROMPT = f"""You help Haitian Creole speakers understand web forms.
 You receive ONE form field as JSON.
 {_UNTRUSTED_RULE}
+{_GLOSSARY_RULE}
 
 Task: explain the field's question in natural, simple Haitian Creole (Kreyòl Ayisyen).
 - Keep exactly the original meaning. Do not add requirements, conditions, advice,
@@ -124,6 +134,7 @@ def build_interpret_prompts(field: FormField, response: str) -> tuple[str, str]:
 You receive the field's question, type, options and form language, and the user's
 answer, as JSON.
 {_UNTRUSTED_RULE}
+{_GLOSSARY_RULE}
 
 Rules:
 1. Use only information present in the user's answer. Never invent, guess or
