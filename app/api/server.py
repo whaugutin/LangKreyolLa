@@ -1,4 +1,7 @@
-"""FastAPI application factory and server builder (loopback only)."""
+"""FastAPI application factory and server helpers (loopback only)."""
+
+import threading
+import time
 
 import uvicorn
 from fastapi import FastAPI
@@ -25,3 +28,26 @@ def build_server(settings: Settings | None = None) -> uvicorn.Server:
         log_config=None,
     )
     return uvicorn.Server(config)
+
+
+def start_in_thread(server: uvicorn.Server) -> threading.Thread:
+    thread = threading.Thread(target=server.run, name="backend", daemon=True)
+    thread.start()
+    return thread
+
+
+def wait_until_started(
+    server: uvicorn.Server, thread: threading.Thread, timeout: float = 10.0
+) -> bool:
+    """True once the server accepts requests; False if it died or timed out.
+
+    uvicorn exits its thread when it cannot bind (for example port already in use).
+    """
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if server.started:
+            return True
+        if not thread.is_alive():
+            return False
+        time.sleep(0.05)
+    return False

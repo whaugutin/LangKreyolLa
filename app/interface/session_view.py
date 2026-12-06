@@ -11,7 +11,7 @@ same thread (needed by the Playwright sync API, to be confirmed with Member 2).
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QThreadPool
+from PySide6.QtCore import Qt, QThreadPool
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -23,10 +23,24 @@ from PySide6.QtWidgets import (
 
 from app.interface.confirmation_panel import ConfirmationPanel
 from app.interface.workers import Worker
-from app.models.schemas import SessionStatus
+from app.models.schemas import FormField, SessionStatus
 from app.orchestrator.workflow import StepResult, Workflow
 
 DONE_TEXT = "Terminé. Relisez le formulaire et soumettez-le vous-même."
+SKIPPED_TITLE = "À remplir vous-même dans le navigateur :"
+UNLABELLED = "Champ sans étiquette"
+
+
+def skipped_text(fields: list[FormField], reason: Callable[[str], str | None]) -> str:
+    """One line per field the assistant leaves to the user, with the reason."""
+    if not fields:
+        return ""
+    lines = [SKIPPED_TITLE]
+    for field in fields:
+        name = field.question or field.label or UNLABELLED
+        why = reason(field.field_id)
+        lines.append(f"• {name} — {why}" if why else f"• {name}")
+    return "\n".join(lines)
 
 
 class SessionView(QWidget):
@@ -35,10 +49,12 @@ class SessionView(QWidget):
         workflow: Workflow,
         page_provider: Callable[[], Any] | None = None,
         parent: QWidget | None = None,
+        skip_reason: Callable[[str], str | None] | None = None,
     ) -> None:
         super().__init__(parent)
         self._wf = workflow
         self._page_provider = page_provider or (lambda: None)
+        self._skip_reason = skip_reason or (lambda _field_id: None)
         self._busy = False
         self._then_explain = False
         self._message = ""
@@ -61,6 +77,13 @@ class SessionView(QWidget):
         self.message_label.setWordWrap(True)
         self.message_label.setStyleSheet("color: #b00020;")
         self.confirmation = ConfirmationPanel()
+        # Fields the assistant leaves to the user (password, legal box...).
+        self.skipped_label = QLabel("")
+        self.skipped_label.setWordWrap(True)
+        self.skipped_label.setStyleSheet("color: #664d03; background: #fff3cd; padding: 6px;")
+        # These labels show page text (questions) and model text: never as HTML.
+        for label in (self.question_label, self.explanation_label, self.message_label, self.skipped_label):
+            label.setTextFormat(Qt.TextFormat.PlainText)
 
         row = QHBoxLayout()
         row.addWidget(self.answer_input, 1)
@@ -76,6 +99,7 @@ class SessionView(QWidget):
         layout.addLayout(row)
         layout.addWidget(self.message_label)
         layout.addWidget(self.confirmation)
+        layout.addWidget(self.skipped_label)
 
         self.start_button.clicked.connect(self._start)
         self.send_button.clicked.connect(self._send)
@@ -199,3 +223,6 @@ class SessionView(QWidget):
         )
         self.start_button.setEnabled(status in (SessionStatus.IDLE, SessionStatus.COMPLETED))
         self.message_label.setText(self._message)
+        skipped = skipped_text(wf.skipped_fields, self._skip_reason)
+        self.skipped_label.setText(skipped)
+        self.skipped_label.setVisible(bool(skipped))
