@@ -195,6 +195,18 @@ def is_grounded(field: FormField, value: str, response: str) -> bool:
     return True
 
 
+_LINK = re.compile(r"(?i)\b(?:https?://|www\.)|\b[\w-]+\.(?:com|net|org|io|ht|fr)\b")
+
+
+def contains_link(text: str) -> bool:
+    """True if `text` contains a URL or a bare domain name.
+
+    Model text shown to the user must not carry links: a web page could use
+    the model to push the user toward another site.
+    """
+    return bool(_LINK.search(text))
+
+
 def interpretation_parser(
     field: FormField, response: str
 ) -> Callable[[str], ModelInterpretation | None]:
@@ -208,7 +220,7 @@ def interpretation_parser(
         if not isinstance(result, ModelInterpretation):
             return None
         if result.status == "clarify":
-            return result
+            return None if contains_link(result.clarification_question or "") else result
         value = normalize_for_field(field, result.value)  # type: ignore[arg-type]
         if value is None or not is_grounded(field, value, response):
             return None
