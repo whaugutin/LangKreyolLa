@@ -9,6 +9,7 @@ assistant explains, proposes and fills after each confirmation.
 import dataclasses
 import os
 import sys
+from pathlib import Path
 
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
@@ -28,6 +29,28 @@ from app.speech.recorder import Recorder
 from app.speech.synthesizer import Speaker
 from app.speech.synthesizer import provider_from_settings as tts_from_settings
 from app.speech.transcriber import provider_from_settings as asr_from_settings
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+# Where scripts/download_*_model.py put the local voice files (ignored by Git).
+VOICE_DEFAULT_DIRS = {
+    "tts_model_dir": "models/fatiman-tts-v1",
+    "asr_model_dir": "models/oswald-asr-v2",
+    "llama_cpp_dir": "models/llama.cpp/b13034",
+}
+
+
+def with_voice_defaults(settings, root: Path = PROJECT_ROOT):
+    """Fill unset voice folders with the download scripts' folders, when present.
+
+    Values set in .env always win; nothing is invented for a missing folder.
+    """
+    update = {
+        key: str(root / folder)
+        for key, folder in VOICE_DEFAULT_DIRS.items()
+        if getattr(settings, key) is None and (root / folder).is_dir()
+    }
+    return settings.model_copy(update=update) if update else settings
+
 
 STUB_BANNER = "MODE BOUCHON : données fictives, aucun navigateur, aucun modèle."
 
@@ -72,8 +95,9 @@ def main() -> int:
         )
     workflow = Agent(blocks).start()
     # Local Kreyòl voice (optional): never blocks startup, text always works.
-    tts = tts_from_settings(settings)
-    asr = asr_from_settings(settings)
+    voice_settings = with_voice_defaults(settings)
+    tts = tts_from_settings(voice_settings)
+    asr = asr_from_settings(voice_settings)
     voice = VoiceController(
         Speaker(tts, player.play_wav, stop_playback=player.stop),
         recorder=Recorder(),

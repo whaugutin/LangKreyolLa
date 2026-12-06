@@ -31,7 +31,7 @@ LANGKREYOLLA_ASR_MODEL_DIR=models/oswald-asr-v2
 LANGKREYOLLA_LLAMA_CPP_DIR=models/llama.cpp/b13034
 ```
 
-Sans ces deux lignes, le bouton micro reste grisé avec l'infobulle « Reconnaissance vocale non installée… Tapez votre réponse. »
+Ces lignes sont facultatives : si elles manquent, l'application utilise d'elle-même les dossiers ci-dessus quand ils existent (ceux du script de téléchargement). Une valeur écrite dans `.env` l'emporte toujours. Sans ces dossiers, le bouton micro reste grisé avec l'infobulle « Reconnaissance vocale non installée… Tapez votre réponse. »
 
 ## Utilisation dans l'interface
 

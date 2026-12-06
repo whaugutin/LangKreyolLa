@@ -51,6 +51,8 @@ LANGKREYOLLA_TTS_VOICE=female1
 - `LANGKREYOLLA_TTS_MODEL_DIR` : dossier du modèle, absolu ou relatif à la racine du projet. Vide : la voix est indisponible.
 - `LANGKREYOLLA_TTS_VOICE` : `female1` à `female6`, `man1` à `man3`. La voix choisie doit avoir été téléchargée.
 
+Ces lignes sont facultatives : si `LANGKREYOLLA_TTS_MODEL_DIR` manque et que `models/fatiman-tts-v1` existe, l'application l'utilise d'elle-même. Une valeur écrite dans `.env` l'emporte toujours.
+
 ## Utilisation dans le code
 
 ```python
