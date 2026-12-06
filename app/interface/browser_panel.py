@@ -29,7 +29,8 @@ from app.interface.theme import icon, primary, set_tone
 from app.orchestrator.workflow import describe_error
 
 FORMS_DIR = Path(__file__).resolve().parents[2] / "tests" / "fixtures" / "forms"
-# Opened automatically when the application starts (the user still authorizes it).
+# Selected by default in the panel. The user opens it with a click: the
+# assistant never opens a page by itself.
 DEFAULT_FORM = FORMS_DIR / "form_simple.html"
 TEST_FORMS = [DEFAULT_FORM, FORMS_DIR / "form_en.html", FORMS_DIR / "form_fr.html"]
 
@@ -98,10 +99,7 @@ class BrowserPanel(QFrame):
         controller: BrowserController,
         ask_permission: Callable[[QWidget, str], bool] = ask_permission_dialog,
         parent: QWidget | None = None,
-        auto_open: str | Path | None = None,
     ) -> None:
-        """`auto_open`: a form opened as soon as the event loop runs. Opening is
-        not authorizing: the permission dialog is still shown."""
         super().__init__(parent)
         self.setObjectName("formCard")
         self._controller = controller
@@ -158,9 +156,6 @@ class BrowserPanel(QFrame):
         self._timer.timeout.connect(self.refresh)
         self._timer.start()
         self.refresh()
-        if auto_open is not None:
-            self.url_input.setCurrentText(str(auto_open))
-            QTimer.singleShot(0, self.open_form)
 
     # -- actions ---------------------------------------------------------------
 
@@ -262,11 +257,10 @@ class AssistantView(QWidget):
         session_view: QWidget,
         ask_permission: Callable[[QWidget, str], bool] = ask_permission_dialog,
         parent: QWidget | None = None,
-        auto_open: str | Path | None = None,
     ) -> None:
         super().__init__(parent)
         self.controller = controller
-        self.browser_panel = BrowserPanel(controller, ask_permission, auto_open=auto_open)
+        self.browser_panel = BrowserPanel(controller, ask_permission)
         self.session_view = session_view
         # The main window shows this list in its side panel.
         self.progress_widget = getattr(session_view, "progress_widget", None)

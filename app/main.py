@@ -1,10 +1,10 @@
 """Entry point: starts the local backend, then the desktop window.
 
 `python -m app.main --stub` uses stand-in blocks (fake data, no browser, no model).
-Without `--stub`, the real blocks of Members 2 and 3 are used: the simple demo
-form opens by itself in the controlled browser window (`--no-auto-open` to
-skip it), the user authorizes it explicitly, then the assistant explains,
-proposes and fills after each confirmation.
+Without `--stub`, the real blocks of Members 2 and 3 are used: the user opens
+a form in the controlled browser window, authorizes it explicitly, then the
+assistant explains, proposes and fills after each confirmation. The assistant
+never opens a page by itself.
 """
 
 import dataclasses
@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 from app.api.server import build_server, start_in_thread, wait_until_started
 from app.automation.controller import BrowserController
 from app.config import get_settings
-from app.interface.browser_panel import DEFAULT_FORM, AssistantView
+from app.interface.browser_panel import AssistantView
 from app.interface.dashboard import Dashboard
 from app.interface.session_view import SessionView
 from app.interface.voice_panel import VoiceController
@@ -120,9 +120,7 @@ def main() -> int:
     )
     view: QWidget = session_view
     if controller is not None:
-        # The demo form opens by itself; the user still authorizes it explicitly.
-        auto_open = None if "--no-auto-open" in sys.argv else DEFAULT_FORM
-        view = AssistantView(controller, view, auto_open=auto_open)
+        view = AssistantView(controller, view)
     window = Dashboard(
         settings.backend_url,
         session_view=view,

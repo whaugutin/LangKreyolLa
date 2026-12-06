@@ -155,32 +155,20 @@ def test_panel_offers_the_three_test_forms():
     assert all(form.is_file() for form in TEST_FORMS)
 
 
-@pytest.mark.parametrize("answer", [True, False])
-def test_auto_open_opens_the_simple_form_then_asks_permission(controller, qapp, answer):
+def test_nothing_opens_until_the_user_clicks(controller, qapp):
+    """The assistant never opens a page by itself: the simple form is only preselected."""
     from app.interface import browser_panel as ui
 
     asked = []
-    panel = ui.BrowserPanel(
-        controller, ask_permission=lambda _w, url: asked.append(url) or answer, auto_open=ui.DEFAULT_FORM
-    )
-    try:
-        settle(panel, qapp)
-        assert controller.is_running
-        assert asked == ["file:///…/form_simple.html"]  # opening is never authorizing
-        assert controller.authorized_url == ("file:///…/form_simple.html" if answer else None)
-        assert panel.url_input.currentText() == str(ui.DEFAULT_FORM)
-    finally:
-        panel.shutdown()
-        panel.deleteLater()
-
-
-def test_no_auto_open_by_default(controller, qapp):
-    from app.interface import browser_panel as ui
-
-    panel = ui.BrowserPanel(controller, ask_permission=lambda *_: True)
+    panel = ui.BrowserPanel(controller, ask_permission=lambda _w, url: asked.append(url) or True)
     try:
         settle(panel, qapp)
         assert not controller.is_running
+        assert asked == []
+        assert panel.url_input.currentText() == str(ui.DEFAULT_FORM)
+        panel.open_form()  # the user's click
+        settle(panel, qapp)
+        assert asked == ["file:///…/form_simple.html"]
     finally:
         panel.shutdown()
         panel.deleteLater()
