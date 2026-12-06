@@ -11,7 +11,7 @@ same thread (needed by the Playwright sync API, to be confirmed with Member 2).
 from collections.abc import Callable
 from typing import Any
 
-from PySide6.QtCore import QThreadPool
+from PySide6.QtCore import Qt, QThreadPool
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
@@ -61,6 +61,9 @@ class SessionView(QWidget):
         self.message_label.setWordWrap(True)
         self.message_label.setStyleSheet("color: #b00020;")
         self.confirmation = ConfirmationPanel()
+        # These labels show page text (questions) and model text: never as HTML.
+        for label in (self.question_label, self.explanation_label, self.message_label):
+            label.setTextFormat(Qt.TextFormat.PlainText)
 
         row = QHBoxLayout()
         row.addWidget(self.answer_input, 1)
