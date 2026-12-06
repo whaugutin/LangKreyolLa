@@ -1,5 +1,7 @@
 """Splash screen shown while LangKreyolLa starts."""
 
+from collections.abc import Callable
+
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
 from PySide6.QtWidgets import QSplashScreen
@@ -42,3 +44,33 @@ def build_splash() -> QSplashScreen:
     splash = QSplashScreen(pixmap, Qt.WindowType.WindowStaysOnTopHint)
     splash.setAccessibleName(f"{TITLE} — {GREETING}")
     return splash
+
+
+MAX_WAIT_MS = 40000  # never keep the user out longer than this, even if the voice hangs
+
+
+class StartupGate:
+    """Open the main window once every startup step is done (or the safety delay ends)."""
+
+    def __init__(self, open_window: Callable[[], None], steps: set[str]) -> None:
+        self._open_window = open_window
+        self._pending = set(steps)
+        self.opened = False
+        if not self._pending:
+            self._open()
+
+    def done(self, step: str) -> None:
+        """Mark one step as finished; opens the window after the last one."""
+        self._pending.discard(step)
+        if not self._pending:
+            self._open()
+
+    def force(self) -> None:
+        """Open now, whatever is still pending (safety delay)."""
+        self._pending.clear()
+        self._open()
+
+    def _open(self) -> None:
+        if not self.opened:
+            self.opened = True
+            self._open_window()

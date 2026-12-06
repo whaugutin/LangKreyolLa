@@ -21,7 +21,7 @@ from app.config import get_settings
 from app.interface.browser_panel import AssistantView
 from app.interface.dashboard import Dashboard
 from app.interface.session_view import SessionView
-from app.interface.splash import GREETING, MIN_VISIBLE_MS, build_splash
+from app.interface.splash import GREETING, MAX_WAIT_MS, MIN_VISIBLE_MS, StartupGate, build_splash
 from app.interface.voice_panel import VoiceController
 from app.logging_config import setup_logging
 from app.orchestrator.agent import Agent
@@ -112,10 +112,12 @@ def main() -> int:
         recorder=Recorder(),
         asr=asr,
     )
+    greeting = False
     if voice.available:
         logger.info("voice output available: provider=%s cloud=%s", tts.name, tts.is_cloud)
         # Spoken greeting; it also loads the model. Synthesized once, then cached.
-        voice.speak(GREETING, cache=PROJECT_ROOT / "models" / "cache" / f"greeting_{tts.voice}.wav")
+        cache = PROJECT_ROOT / "models" / "cache" / f"greeting_{tts.voice}.wav"
+        greeting = voice.speak(GREETING, cache=cache)
         voice.preload()  # queued after the greeting: the first "Écouter" stays fast
     else:
         logger.info("voice output unavailable: %s", tts.unavailable_reason())
@@ -136,9 +138,19 @@ def main() -> int:
         session_view=view,
         banner=STUB_BANNER if use_stub else None,
     )
-    window.show()
-    remaining = max(0, MIN_VISIBLE_MS - shown_for.elapsed())
-    QTimer.singleShot(remaining, lambda: splash.finish(window))
+
+
+    def open_window() -> None:
+        splash.close()
+        window.show()
+        logger.info("main window opened after %d ms", shown_for.elapsed())
+
+    # The window opens only after the splash time and the spoken greeting.
+    gate = StartupGate(open_window, {"splash", "greeting"} if greeting else {"splash"})
+    if greeting:
+        voice.finished.connect(lambda _result: gate.done("greeting"))
+    QTimer.singleShot(max(0, MIN_VISIBLE_MS - shown_for.elapsed()), lambda: gate.done("splash"))
+    QTimer.singleShot(MAX_WAIT_MS, gate.force)
     code = app.exec()
 
     if controller is not None:

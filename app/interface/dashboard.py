@@ -240,7 +240,8 @@ class Dashboard(QMainWindow):
         )
         if status.cloud_provider:
             self.cloud_banner.setText(cloud_banner_html(status.cloud_provider))
-        self.cloud_banner.setVisible(bool(status.cloud_provider))
+        # Banner hidden at the team's request; the sidebar "Cloud" line still tells the user.
+        self.cloud_banner.setVisible(False)
 
     @staticmethod
     def _set(label: QLabel, active: bool, on: str, off: str) -> None:
