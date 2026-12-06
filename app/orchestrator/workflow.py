@@ -69,6 +69,11 @@ class Blocks:
     fill_field: Callable[[str, str, bool], AutomationResult]
     explain: Callable[[FormField], str]
     interpret: Callable[[FormField, str], InterpretedResponse]
+    # Optional: (field_id, value) -> the exact value the browser will insert
+    # (e.g. "haiti" -> option "Haiti"). Raises if the value cannot be used.
+    # The proposal shows that value, so what the user confirms is what is
+    # filled and read back.
+    preview: Callable[[str, str], str] | None = None
 
     @classmethod
     def real(cls) -> "Blocks":
@@ -157,9 +162,10 @@ def describe_error(block: str, exc: Exception) -> str:
         (LanguageModelResponseError, "Le modèle de langue a renvoyé une réponse inutilisable. Réessayez."),
         (LanguageModelError, "Le modèle de langue a échoué. Réessayez."),
         (
-            (BrowserDisconnectedError, BrowserNotStartedError),  # type: ignore[arg-type]
-            "Le navigateur est fermé ou déconnecté. Rouvrez le formulaire.",
+            BrowserNotStartedError,
+            "Aucun formulaire n'est ouvert. Ouvrez-le dans le panneau « Formulaire », puis autorisez-le.",
         ),
+        (BrowserDisconnectedError, "Le navigateur est fermé ou déconnecté. Rouvrez le formulaire."),
         (PageNotAuthorizedError, "La page n'est pas autorisée. Ouvrez le formulaire et autorisez-le."),
         (
             PageChangedError,
@@ -172,6 +178,11 @@ def describe_error(block: str, exc: Exception) -> str:
         (FieldChangedError, "Le champ a changé sur la page. Relancez l'analyse du formulaire."),
         (AutomationError, "Le navigateur a signalé une erreur. Relancez l'analyse du formulaire."),
     ]
+    from app.automation.validator import FillRefused
+
+    if isinstance(exc, FillRefused):
+        # The validator's reason never quotes the value (it is safe to show).
+        return f"Le contrôle de sécurité l'a refusée ({exc})."
     for kinds, message in known:
         if isinstance(exc, kinds):
             return message
@@ -313,6 +324,20 @@ class Workflow:
                 or "Pouvez-vous préciser votre réponse ?",
             )
 
+        value = result.normalized_value
+        if self._blocks.preview is not None:
+            checked, error = self._run("preview", self._blocks.preview, current.field_id, value)
+            if error is None and (not isinstance(checked, str) or not checked):
+                error = _invalid("preview")
+            if error is not None:
+                self.state.current_status = SessionStatus.AWAITING_RESPONSE
+                return StepResult(
+                    False,
+                    f"Cette réponse ne peut pas être utilisée pour ce champ. {error}\n"
+                    f"Question : « {_quote(current)} ». Réessayez, ou passez ce champ.",
+                )
+            value = checked
+
         self.state.collected_responses[current.field_id] = result
         proposal = Proposal(
             field_id=current.field_id,
@@ -320,7 +345,7 @@ class Workflow:
             original_question=current.question,
             explanation=self.explanation,
             user_answer=text,
-            proposed_value=result.normalized_value,
+            proposed_value=value,
         )
         self._proposals[current.field_id] = proposal
         self.state.current_status = SessionStatus.AWAITING_CONFIRMATION
