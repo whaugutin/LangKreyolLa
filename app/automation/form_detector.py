@@ -56,11 +56,14 @@ class Restriction(StrEnum):
     FILE_UPLOAD = "file_upload"
     PAYMENT = "payment"
     CAPTCHA = "captcha"
+    AUTHENTICATION = "authentication"
     LEGAL_AGREEMENT = "legal_agreement"
 
 
 # Restrictions that make the whole field unsupported (never filled, whatever the type).
-_UNSUPPORTED_RESTRICTIONS = frozenset({Restriction.PAYMENT, Restriction.CAPTCHA})
+_UNSUPPORTED_RESTRICTIONS = frozenset(
+    {Restriction.PAYMENT, Restriction.CAPTCHA, Restriction.AUTHENTICATION}
+)
 
 
 class UnresolvedReason(StrEnum):
@@ -625,8 +628,16 @@ _TEXT_TYPES = frozenset(
 _PAYMENT = re.compile(
     r"card ?number|credit ?card|debit ?card|\bcvv2?\b|\bcvc\b|card security code"
     r"|\biban\b|\bswift\b|numero de carte|carte bancaire|carte de credit|cryptogramme"
+    r"|bank ?account|account ?number|routing ?number|\baba number\b|sort ?code"
+    r"|numero de compte|compte bancaire|\brib\b|nimewo kont|kont bank"
 )
 _CAPTCHA = re.compile(r"captcha|g-recaptcha|h-captcha|cf-turnstile")
+# One-time and verification codes belong to authentication (rule 7).
+_AUTHENTICATION = re.compile(
+    r"one ?time ?(?:pass)?code|one ?time password|verification code|security code|\botp\b"
+    r"|\b2fa\b|\bmfa\b|authenticator code|code de verification|code de confirmation"
+    r"|code a usage unique|code de securite|kod verifikasyon"
+)
 
 
 def is_legal_text(text: str | None) -> bool:
@@ -662,14 +673,19 @@ def _sensitive_restriction(
     folded_ids = _fold(identifiers)
     if _CAPTCHA.search(folded_ids):
         return Restriction.CAPTCHA
-    if (control.get("autocomplete") or "").lower().startswith("cc-"):
+    autocomplete = (control.get("autocomplete") or "").lower()
+    if autocomplete.startswith("cc-"):
         return Restriction.PAYMENT
+    if "one-time-code" in autocomplete.split():
+        return Restriction.AUTHENTICATION
     spaced_ids = re.sub(r"[_\-\[\].]+", " ", folded_ids)
     folded_texts = " ".join(_fold(t) for t in texts if t)
     if _PAYMENT.search(spaced_ids) or _PAYMENT.search(folded_texts):
         return Restriction.PAYMENT
     if "captcha" in folded_texts:
         return Restriction.CAPTCHA
+    if _AUTHENTICATION.search(spaced_ids) or _AUTHENTICATION.search(folded_texts):
+        return Restriction.AUTHENTICATION
     return None
 
 

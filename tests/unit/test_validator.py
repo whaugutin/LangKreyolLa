@@ -82,6 +82,7 @@ def test_unknown_field_and_missing_detection():
         (Restriction.FILE_UPLOAD, "file"),
         (Restriction.PAYMENT, "payment"),
         (Restriction.CAPTCHA, "CAPTCHA"),
+        (Restriction.AUTHENTICATION, "one-time codes"),
         (Restriction.LEGAL_AGREEMENT, "legal"),
     ],
 )

@@ -438,6 +438,16 @@ def test_legal_radio_group_is_restricted():
         ({"name": "g-recaptcha-response"}, Restriction.CAPTCHA),
         ({"className": "captcha-input"}, Restriction.CAPTCHA),
         ({"labelText": "Type the CAPTCHA text"}, Restriction.CAPTCHA),
+        ({"labelText": "Bank account number"}, Restriction.PAYMENT),
+        ({"labelText": "Routing number"}, Restriction.PAYMENT),
+        ({"labelText": "Numéro de compte bancaire"}, Restriction.PAYMENT),
+        ({"name": "iban"}, Restriction.PAYMENT),
+        ({"labelText": "Card security code"}, Restriction.PAYMENT),
+        ({"autocomplete": "one-time-code"}, Restriction.AUTHENTICATION),
+        ({"labelText": "Verification code"}, Restriction.AUTHENTICATION),
+        ({"labelText": "Code de vérification reçu par SMS"}, Restriction.AUTHENTICATION),
+        ({"id": "otp", "labelText": "Code"}, Restriction.AUTHENTICATION),
+        ({"name": "mfa_code", "labelText": "Code"}, Restriction.AUTHENTICATION),
     ],
 )
 def test_sensitive_fields_are_unsupported(overrides, restriction):
@@ -445,6 +455,12 @@ def test_sensitive_fields_are_unsupported(overrides, restriction):
     assert detected.restriction is restriction
     assert detected.field.field_type is FieldType.UNSUPPORTED
     assert not detected.fillable
+
+
+@pytest.mark.parametrize("label", ["Passport number", "Postal code", "Phone number", "Student ID number"])
+def test_ordinary_numbers_and_codes_stay_fillable(label):
+    [detected] = build_detection(page(control(labelText=label))).fields
+    assert detected.restriction is None and detected.fillable
 
 
 def test_passport_expiry_date_is_not_payment():

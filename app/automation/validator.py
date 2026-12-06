@@ -37,6 +37,9 @@ _RESTRICTION_MESSAGES = {
     Restriction.FILE_UPLOAD: "file uploads are never automated; the user chooses the file",
     Restriction.PAYMENT: "payment fields are never filled; the user enters them",
     Restriction.CAPTCHA: "CAPTCHA challenges are never answered by the assistant",
+    Restriction.AUTHENTICATION: (
+        "verification and one-time codes are never entered by the assistant; the user types them"
+    ),
     Restriction.LEGAL_AGREEMENT: (
         "legal agreements, declarations and signatures are never completed on the "
         "user's behalf; the user must do it themselves"
