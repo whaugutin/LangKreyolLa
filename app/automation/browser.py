@@ -123,8 +123,14 @@ class BrowserSession:
         launch_args: dict[str, Any] = {"headless": self._headless}
         if self._channel:
             launch_args["channel"] = self._channel
+        if not self._headless:
+            # The user sees this window: open it maximized.
+            launch_args["args"] = ["--start-maximized"]
         self._browser = self._playwright.chromium.launch(**launch_args)
-        context = self._browser.new_context(accept_downloads=False)
+        # Visible window: the page follows the window size (Playwright would
+        # otherwise pin it to 1280x720 and leave the rest of the window empty).
+        # Headless (tests): keep Playwright's fixed default viewport.
+        context = self._browser.new_context(accept_downloads=False, no_viewport=not self._headless)
         self._page = context.new_page()
         self._page.set_default_timeout(PAGE_TIMEOUT_MS)
         self._page_closed = False
