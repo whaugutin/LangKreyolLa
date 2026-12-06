@@ -256,6 +256,20 @@ def test_checkbox_label_rewritten_as_legal_agreement(en):
     assert value_of(en, "newsletter") is False
 
 
+def test_text_label_rewritten_as_signature(en):
+    js(en, "() => { document.querySelector('label[for=full_name]').textContent = 'Signature'; }")
+    result = fill_field("id:full_name", "Ana Pierre", True)
+    assert not result.success and "signatures" in result.error
+    assert value_of(en, "full_name") == ""
+
+
+def test_select_option_rewritten_as_legal_acceptance(en):
+    js(en, "() => { document.querySelector('#country option[value=CA]').textContent = 'I accept the terms'; }")
+    result = fill_field("id:country", "CA", True)
+    assert not result.success and "legal" in result.error
+    assert value_of(en, "country") == ""
+
+
 def test_option_removed_after_detection(en):
     js(en, "() => document.querySelector('#country option[value=CA]').remove()")
     result = fill_field("id:country", "Canada", True)

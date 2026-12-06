@@ -365,6 +365,56 @@ def test_legal_checkbox_is_restricted(label):
     assert not detected.fillable
 
 
+def _select(label, *option_texts):
+    options = [{"text": t, "value": f"v{i}", "disabled": False, "hidden": False} for i, t in enumerate(option_texts)]
+    return control(tag="select", type="select", labelText=label, options=options)
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        _select("Do you accept the terms and conditions?", "Yes", "No"),
+        _select("Agreement", "I accept", "I decline"),
+        _select("Consentement", "J'accepte", "Je refuse"),
+    ],
+)
+def test_legal_select_is_restricted(raw):
+    [detected] = build_detection(page(raw)).fields
+    assert detected.restriction is Restriction.LEGAL_AGREEMENT
+    assert not detected.fillable
+
+
+def test_ordinary_select_is_not_legal():
+    [detected] = build_detection(page(_select("Country", "Haiti", "Canada"))).fields
+    assert detected.restriction is None and detected.fillable
+
+
+@pytest.mark.parametrize(
+    ("input_type", "label"),
+    [
+        ("text", "Signature (type your full name)"),
+        ("text", "Electronic signature"),
+        ("text", "Sign here"),
+        ("text", "Signature électronique"),
+        ("text", "Signez ici avec votre nom"),
+        ("text", "Siyati ou"),
+        ("date", "Date of signature"),
+        ("textarea", "E-signature"),
+    ],
+)
+def test_signature_fields_are_restricted(input_type, label):
+    tag = "textarea" if input_type == "textarea" else "input"
+    [detected] = build_detection(page(control(tag=tag, type=input_type, labelText=label))).fields
+    assert detected.restriction is Restriction.LEGAL_AGREEMENT
+    assert not detected.fillable
+
+
+@pytest.mark.parametrize("label", ["Medical conditions", "Terms of employment (years)", "Designer name"])
+def test_ordinary_text_fields_mentioning_legal_words_stay_fillable(label):
+    [detected] = build_detection(page(control(labelText=label))).fields
+    assert detected.restriction is None and detected.fillable
+
+
 def test_newsletter_checkbox_is_not_legal():
     [detected] = build_detection(page(control(type="checkbox", labelText="Send me the newsletter"))).fields
     assert detected.restriction is None

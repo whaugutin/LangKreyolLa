@@ -24,7 +24,7 @@ from typing import Any
 
 from app.automation.browser import BrowserSession
 from app.automation.errors import AutomationError, BrowserDisconnectedError, FieldChangedError
-from app.automation.form_detector import DetectedField, is_legal_text
+from app.automation.form_detector import DetectedField, legal_restriction
 from app.automation.validator import FillPlan, FillRefused, validate_fill
 from app.models.schemas import AutomationResult, FieldType
 
@@ -202,10 +202,11 @@ def _check_live(detected: DetectedField, plan: FillPlan, state: list[dict[str, A
             raise FieldChangedError("the field is now read-only on the page")
         if not element["visible"]:
             raise FieldChangedError("the field is no longer visible on the page")
-        if detected.field.field_type is FieldType.CHECKBOX and is_legal_text(element["labelText"]):
+        live_texts = [element["labelText"], *(o["text"] for o in element["options"] or [])]
+        if legal_restriction(detected.field.field_type, live_texts) is not None:
             raise FillRefused(
-                "refused: legal agreements and declarations are never accepted on the "
-                "user's behalf; the user must tick this box"
+                "refused: legal agreements, declarations and signatures are never completed "
+                "on the user's behalf; the user must do it themselves"
             )
 
     if plan.action in ("radio", "checkbox_group"):
@@ -338,9 +339,11 @@ _INSPECT_SCRIPT = r"""
       readonly: el.readOnly === true,
       visible: isRendered(el) || (isChoice && labels.some(isRendered)),
       valid: el.validity ? el.validity.valid : true,
-      labelText: labels.map((l) => l.innerText).join(" "),
+      labelText: labels.map((l) => l.innerText).join(" ") || el.getAttribute("aria-label") || "",
       options: tag === "select"
-        ? Array.from(el.options).map((o) => ({ value: o.value, disabled: o.disabled }))
+        ? Array.from(el.options).map((o) => ({
+            value: o.value, disabled: o.disabled, text: o.label || o.textContent,
+          }))
         : null,
     };
   });

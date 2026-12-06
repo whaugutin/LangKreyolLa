@@ -59,6 +59,10 @@ class Restriction(StrEnum):
     LEGAL_AGREEMENT = "legal_agreement"
 
 
+# Restrictions that make the whole field unsupported (never filled, whatever the type).
+_UNSUPPORTED_RESTRICTIONS = frozenset({Restriction.PAYMENT, Restriction.CAPTCHA})
+
+
 class UnresolvedReason(StrEnum):
     """Why a field cannot be identified reliably; the user must help."""
 
@@ -267,18 +271,21 @@ def _build_single(control: dict[str, Any], page_language: str | None) -> Detecte
     field_type, restriction = _classify_type(tag, input_type, control)
 
     label = accessible_label(control)
-    restriction = restriction or _sensitive_restriction(control, [label])
-    if field_type is FieldType.CHECKBOX and restriction is None and _is_legal(label):
-        restriction = Restriction.LEGAL_AGREEMENT
-    if restriction in (Restriction.PAYMENT, Restriction.CAPTCHA):
-        field_type = FieldType.UNSUPPORTED
-
     options: list[str] | None = None
     option_values: list[str] | None = None
     if field_type is FieldType.SELECT:
         options, option_values = _select_options(control)
-        if not options:
-            field_type = FieldType.UNSUPPORTED
+
+    restriction = (
+        restriction
+        or _sensitive_restriction(control, [label])
+        or legal_restriction(field_type, [label, *(options or [])])
+    )
+    if restriction in _UNSUPPORTED_RESTRICTIONS:
+        field_type = FieldType.UNSUPPORTED
+    if field_type is FieldType.SELECT and not options:
+        field_type = FieldType.UNSUPPORTED
+        options, option_values = None, None
 
     locator, selector_problem = _single_locator(control, label)
     if field_type is FieldType.RADIO:
@@ -337,10 +344,10 @@ def _build_group(
         options.append(option_label)
         values.append(str(member.get("value") if member.get("value") is not None else "on"))
 
-    restriction = _sensitive_restriction(first, [question, *options])
-    if restriction is None and (_is_legal(question) or any(_is_legal(o) for o in options)):
-        restriction = Restriction.LEGAL_AGREEMENT
-    if restriction in (Restriction.PAYMENT, Restriction.CAPTCHA):
+    restriction = _sensitive_restriction(first, [question, *options]) or legal_restriction(
+        field_type, [question, *options]
+    )
+    if restriction in _UNSUPPORTED_RESTRICTIONS:
         field_type = FieldType.UNSUPPORTED
 
     reason: UnresolvedReason | None = None
@@ -597,7 +604,21 @@ _LEGAL_PATTERNS = [
     r"\bcgu\b",
     r"\bcgv\b",
 ]
-_LEGAL = re.compile("|".join(_LEGAL_PATTERNS))
+# Typing one's name as a signature signs a declaration (rule 4).
+_SIGNATURE_PATTERNS = [
+    r"\bsignature\b",
+    r"\bsign here\b",
+    r"\be-?sign(?:ature)?\b",
+    r"\bsignez\b",
+    r"\bsiyati\b",
+]
+_LEGAL = re.compile("|".join(_LEGAL_PATTERNS + _SIGNATURE_PATTERNS))
+_SIGNATURE = re.compile("|".join(_SIGNATURE_PATTERNS))
+
+_CHOICE_TYPES = frozenset({FieldType.CHECKBOX, FieldType.RADIO, FieldType.SELECT})
+_TEXT_TYPES = frozenset(
+    {FieldType.TEXT, FieldType.TEXTAREA, FieldType.EMAIL, FieldType.DATE, FieldType.NUMBER, FieldType.TEL}
+)
 
 # Card expiry dates are caught through autocomplete="cc-exp"; a plain
 # "expiry date" label is not matched because passports have one too.
@@ -609,11 +630,27 @@ _CAPTCHA = re.compile(r"captcha|g-recaptcha|h-captcha|cf-turnstile")
 
 
 def is_legal_text(text: str | None) -> bool:
-    """True if `text` looks like a legal agreement or declaration (en/fr)."""
+    """True if `text` looks like a legal agreement, declaration or signature (en/fr/ht)."""
     return bool(text) and bool(_LEGAL.search(_fold(text or "")))
 
 
-_is_legal = is_legal_text
+def is_signature_text(text: str | None) -> bool:
+    """True if `text` asks for a signature (en/fr/ht)."""
+    return bool(text) and bool(_SIGNATURE.search(_fold(text or "")))
+
+
+def legal_restriction(field_type: FieldType, texts: list[str | None]) -> Restriction | None:
+    """LEGAL_AGREEMENT when a field would accept, declare or sign on the user's behalf.
+
+    Choices (checkbox, radio, list) are checked against the question and every
+    option; text fields only against signature wording, so an ordinary
+    question mentioning "conditions" stays fillable.
+    """
+    if field_type in _CHOICE_TYPES and any(is_legal_text(t) for t in texts):
+        return Restriction.LEGAL_AGREEMENT
+    if field_type in _TEXT_TYPES and any(is_signature_text(t) for t in texts):
+        return Restriction.LEGAL_AGREEMENT
+    return None
 
 
 def _sensitive_restriction(

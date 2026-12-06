@@ -38,8 +38,8 @@ _RESTRICTION_MESSAGES = {
     Restriction.PAYMENT: "payment fields are never filled; the user enters them",
     Restriction.CAPTCHA: "CAPTCHA challenges are never answered by the assistant",
     Restriction.LEGAL_AGREEMENT: (
-        "legal agreements and declarations are never accepted on the user's behalf; "
-        "the user must tick this box"
+        "legal agreements, declarations and signatures are never completed on the "
+        "user's behalf; the user must do it themselves"
     ),
 }
 
