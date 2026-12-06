@@ -69,14 +69,13 @@ if not result.ok:
 - `Speaker.stop()` arrête la synthèse en cours et la lecture.
 - `PocketTtsProvider.synthesize(text, language="ht")` renvoie un fichier WAV (16 bits, mono, 24 kHz). Seul le kreyòl (`"ht"`) est accepté, 2000 caractères au maximum, une seule synthèse à la fois.
 
-### Pour Membre 1 : brancher `Speaker` dans l'interface
+### Dans l'interface (fait)
 
-- **Ne jamais appeler `speak()` dans le fil de l'interface.** Le chargement du modèle et la synthèse prennent plusieurs secondes sur processeur, et `play_wav` bloque jusqu'à la fin du son (il refuse d'ailleurs de tourner dans le fil principal). Utiliser un `QRunnable` dans `QThreadPool.globalInstance()`, ou un `QThread`, puis renvoyer `SpeakResult` à l'interface par un signal.
-- Créer **un seul** `Speaker` pour toute l'application : le modèle est chargé au premier appel puis gardé en mémoire.
-- Afficher toujours le texte **avant** de lancer la voix.
-- Prévoir un interrupteur « Voix activée / désactivée » relié à `speaker.enabled`, et un bouton « Arrêter » relié à `speaker.stop()`.
-- Si `provider_from_settings().is_available()` est faux, griser l'interrupteur et afficher `unavailable_reason()` dans l'état du système.
-- Facultatif : charger le modèle à l'avance dans un fil de travail (par exemple en prononçant un court message) pour que la première explication parte plus vite.
+- `app/interface/voice_panel.py` : `VoiceController` fait tourner `Speaker` dans **son propre fil**, séparé du fil du flux de travail et du navigateur, et renvoie le résultat à l'interface par un signal Qt.
+- `app/main.py` crée la voix à partir de `.env`. Si elle est disponible, le modèle est **préchargé en arrière-plan** au démarrage (≈ 12 s), pour que le premier « Écouter » parte plus vite. Le journal indique `voice output available` ou `voice output unavailable: <raison>`.
+- Le bouton **« Écouter »** de la carte de question lit l'explication affichée. Pendant la lecture, il devient **« Arrêter »**. Toute nouvelle action (envoyer, passer, confirmer) interrompt la lecture.
+- Sans modèle installé, le bouton reste grisé, avec l'infobulle « Voix non installée… Le texte reste affiché. » Une erreur de voix s'affiche dans la zone de message, l'explication reste à l'écran.
+- Essai réel le 6 décembre 2026 (vue Qt réelle en mode bouchon, vrai modèle, vraie lecture) : préchargement 12,0 s, puis « Écouter » → `ok=True` en 12,6 s (6,6 s de synthèse, 4,6 s d'audio).
 
 ## Limites connues
 
