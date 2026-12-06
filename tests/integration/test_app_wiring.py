@@ -148,10 +148,42 @@ def test_simple_form_is_fully_filled(controller):
 
 
 def test_panel_offers_the_three_test_forms():
-    from app.interface.browser_panel import TEST_FORMS
+    from app.interface.browser_panel import DEFAULT_FORM, TEST_FORMS
 
-    assert [form.name for form in TEST_FORMS] == ["form_en.html", "form_fr.html", "form_simple.html"]
+    assert [form.name for form in TEST_FORMS] == ["form_simple.html", "form_en.html", "form_fr.html"]
+    assert TEST_FORMS[0] == DEFAULT_FORM
     assert all(form.is_file() for form in TEST_FORMS)
+
+
+@pytest.mark.parametrize("answer", [True, False])
+def test_auto_open_opens_the_simple_form_then_asks_permission(controller, qapp, answer):
+    from app.interface import browser_panel as ui
+
+    asked = []
+    panel = ui.BrowserPanel(
+        controller, ask_permission=lambda _w, url: asked.append(url) or answer, auto_open=ui.DEFAULT_FORM
+    )
+    try:
+        settle(panel, qapp)
+        assert controller.is_running
+        assert asked == ["file:///…/form_simple.html"]  # opening is never authorizing
+        assert controller.authorized_url == ("file:///…/form_simple.html" if answer else None)
+        assert panel.url_input.currentText() == str(ui.DEFAULT_FORM)
+    finally:
+        panel.shutdown()
+        panel.deleteLater()
+
+
+def test_no_auto_open_by_default(controller, qapp):
+    from app.interface import browser_panel as ui
+
+    panel = ui.BrowserPanel(controller, ask_permission=lambda *_: True)
+    try:
+        settle(panel, qapp)
+        assert not controller.is_running
+    finally:
+        panel.shutdown()
+        panel.deleteLater()
 
 
 def test_french_form_proposals_use_the_form_words(controller):
