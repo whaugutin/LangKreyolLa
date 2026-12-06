@@ -129,6 +129,7 @@ UNREVIEWED_CANDIDATES: dict[str, str] = {
     "m pa si": "'I'm not sure': common enough to add?",
     "san": "100, but also 'without' and 'blood'",
     "vennyen / venteyen, vennde, ...": "spellings of 21-29 and 31-69",
+    "vennsenk": "25: a live model read it as 55; until reviewed, digits are required",
     "swasanndis, katreven, katrevendis": "70, 80, 90 and their compounds",
     "jiyet": "variant of jiyè (July)?",
     "anviwon / apeprè": "'about': treated as a hedge (no value), confirm",

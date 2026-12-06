@@ -18,11 +18,12 @@ import logging
 import re
 from collections.abc import Callable
 from datetime import date
+from decimal import Decimal, InvalidOperation
 from typing import Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
-from app.intelligence.kreyol_rules import parse_phone, words
+from app.intelligence.kreyol_rules import MONTHS, parse_phone, words
 from app.intelligence.providers import LanguageModelProvider, LanguageModelResponseError
 from app.models.schemas import FieldType, FormField
 
@@ -173,21 +174,48 @@ def normalize_for_field(field: FormField, value: str | list[str]) -> str | None:
 # --- grounding in the user's answer ---------------------------------------------------
 
 
+def _numbers_in(text: str) -> set[Decimal]:
+    found = set()
+    for token in re.findall(r"\d+(?:[.,]\d+)?", text):
+        try:
+            found.add(Decimal(token.replace(",", ".")))
+        except InvalidOperation:
+            continue
+    return found
+
+
+def _date_is_grounded(value: str, response: str) -> bool:
+    """Day, month and year of `value` must all come from the answer.
+
+    Day and year must be written in digits; the month in digits or as a month
+    name from the reviewed list (`kreyol_rules.MONTHS`).
+    """
+    numbers = {int(n) for n in re.findall(r"\d+", response)}
+    year, month, day = (int(part) for part in value.split("-"))
+    if year not in numbers or day not in numbers:
+        return False
+    named_months = {MONTHS[w] for w in words(response).split() if w in MONTHS}
+    return month in numbers or month in named_months
+
+
 def is_grounded(field: FormField, value: str, response: str) -> bool:
     """Deterministic anti-fabrication checks.
 
     When the user wrote digits or an e-mail address, the value must use them:
-    a different year, number, phone number or address means the model
-    invented or changed it. Free text cannot be checked this way: it relies
-    on the user's confirmation.
+    a different date, number, phone number or address means the model
+    invented or changed it. Answers without digits for numbers, dates and
+    phones never reach this point (`interpret` asks for digits). Free text
+    cannot be checked this way: it relies on the user's confirmation.
     """
     kind = field.field_type
     digit_groups = re.findall(r"\d+", response)
     if kind is FieldType.DATE:
-        years = [g for g in digit_groups if len(g) == 4]
-        return not years or value[:4] in years
+        return not digit_groups or _date_is_grounded(value, response)
     if kind is FieldType.NUMBER and digit_groups:
-        return value.lstrip("-").replace(".", "") in "".join(digit_groups)
+        try:
+            return Decimal(value) in _numbers_in(response)
+        except InvalidOperation:
+            return False
     if kind is FieldType.TEL and digit_groups:
         return re.sub(r"\D", "", value) == "".join(digit_groups)
     if kind is FieldType.EMAIL and "@" in response:

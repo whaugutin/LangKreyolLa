@@ -14,6 +14,7 @@ Pipeline of `interpret`:
     unsupported field -> user fills it (nothing is sent anywhere)
     empty answer      -> clarification
     Kreyòl rules      -> value, or clarification for "I don't know"
+    number/date/phone without any digit -> ask for digits (no model call)
     language model    -> validated JSON, one retry, else clarification
 `requires_confirmation` is always True. Nothing here logs user content.
 """
@@ -140,6 +141,15 @@ def _value(field: FormField, response: str, value: str) -> InterpretedResponse:
     )
 
 
+# Field types whose value must come from digits the user wrote (or from a sure
+# local rule): a model reading number words can be wrong (25 read as 55).
+_DIGITS_REQUIRED = {
+    FieldType.NUMBER: messages.WRITE_NUMBER_IN_DIGITS,
+    FieldType.DATE: messages.WRITE_DATE_IN_DIGITS,
+    FieldType.TEL: messages.WRITE_PHONE_IN_DIGITS,
+}
+
+
 def interpret(field: FormField, response: str) -> InterpretedResponse:
     """Interpret the user's answer for `field`. Ask for clarification if unsure.
 
@@ -163,6 +173,11 @@ def interpret(field: FormField, response: str) -> InterpretedResponse:
         if match.value is None:
             return _clarify(field, response, messages.UNCERTAIN)
         return _value(field, response, match.value)
+
+    if field.field_type in _DIGITS_REQUIRED and not any(c.isdigit() for c in response):
+        # Strict guard: number words are never converted by the model.
+        logger.info("interpret field_type=%s path=digits_required", kind)
+        return _clarify(field, response, _DIGITS_REQUIRED[field.field_type])
 
     provider = get_provider()
     system_prompt, user_prompt = build_interpret_prompts(field, response)
