@@ -104,6 +104,56 @@ def test_full_text_workflow_on_the_english_form(controller):
     }
 
 
+def test_simple_form_is_fully_filled(controller):
+    controller.open(str(FORMS_DIR / "form_simple.html"))
+    controller.authorize()
+    wf = make_workflow(controller)
+    assert wf.observe(None).ok
+    assert [(f.field_id, f.label, f.field_type.value, f.required) for f in wf.fields] == [
+        ("id:nom", "Nom", "text", True),
+        ("id:prenom", "Prénom", "text", True),
+        ("id:telephone", "Téléphone", "tel", False),
+        ("id:date_naissance", "Date de naissance", "date", True),
+        ("id:pays", "Pays de résidence", "select", True),
+        ("id:occupation", "Occupation", "text", False),
+    ]
+    assert wf.skipped == []
+    assert wf.state.form_language == "fr"
+
+    answers = {
+        "id:nom": ("Pierre", "Pierre"),
+        "id:prenom": ("Ana", "Ana"),
+        "id:telephone": ("+509 3712 3456", "+509 3712 3456"),
+        "id:date_naissance": ("1990-05-17", "1990-05-17"),
+        "id:pays": ("haiti", "Haïti"),
+        "id:occupation": ("Étudiante en informatique", "Étudiante en informatique"),
+    }
+    while wf.current_field is not None:
+        field_id = wf.current_field.field_id
+        answer, shown = answers[field_id]
+        assert wf.explain_current().ok
+        step = wf.submit_answer(answer)
+        assert step.ok and step.proposal.proposed_value == shown, step.message
+        assert wf.confirm(field_id).ok
+    assert wf.state.current_status is SessionStatus.COMPLETED
+
+    values = page_js(controller, """() => ({
+        nom: document.getElementById('nom').value,
+        prenom: document.getElementById('prenom').value,
+        pays: document.getElementById('pays').value,
+        date: document.getElementById('date_naissance').value,
+        etat: document.getElementById('etat').textContent,
+    })""")
+    assert values == {"nom": "Pierre", "prenom": "Ana", "pays": "HT", "date": "1990-05-17", "etat": ""}
+
+
+def test_panel_offers_the_three_test_forms():
+    from app.interface.browser_panel import TEST_FORMS
+
+    assert [form.name for form in TEST_FORMS] == ["form_en.html", "form_fr.html", "form_simple.html"]
+    assert all(form.is_file() for form in TEST_FORMS)
+
+
 def test_french_form_proposals_use_the_form_words(controller):
     controller.open(str(FORMS_DIR / "form_fr.html"))
     controller.authorize()
