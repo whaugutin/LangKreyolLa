@@ -89,6 +89,20 @@ def wav_bytes(samples: Iterable[float], sample_rate: int) -> bytes:
 Loader = Callable[[Path, Path], tuple[Any, Any]]
 
 
+def ascii_config(template: str, model_dir: Path) -> str:
+    """Fill @MODEL_DIR@ and return the config as pure-ASCII YAML.
+
+    pocket-tts 3.3.0 opens the YAML file without an encoding, so on Windows
+    it is read as cp1252 and the template's typographic quotes (UTF-8) fail
+    with UnicodeDecodeError. Re-dumping with `allow_unicode=False` writes
+    them as \\uXXXX escapes, readable under any default encoding.
+    """
+    import yaml  # installed with pocket-tts
+
+    filled = template.replace("@MODEL_DIR@", model_dir.resolve().as_posix())
+    return yaml.safe_dump(yaml.safe_load(filled), allow_unicode=False, sort_keys=False)
+
+
 def _load_pocket_tts(model_dir: Path, voice_path: Path) -> tuple[Any, Any]:
     """Load Fatiman-TTS-v1 with pocket-tts from local files only.
 
@@ -98,10 +112,10 @@ def _load_pocket_tts(model_dir: Path, voice_path: Path) -> tuple[Any, Any]:
     from pocket_tts import TTSModel  # heavy import (torch): only here
 
     template = (model_dir / "config.template.yaml").read_text(encoding="utf-8")
-    config_text = template.replace("@MODEL_DIR@", model_dir.resolve().as_posix())
+    config_text = ascii_config(template, model_dir)
     handle, config_path = tempfile.mkstemp(prefix="langkreyolla_tts_", suffix=".yaml")
     try:
-        with os.fdopen(handle, "w", encoding="utf-8") as config_file:
+        with os.fdopen(handle, "w", encoding="ascii") as config_file:
             config_file.write(config_text)
         model = TTSModel.load_model(config=config_path)
     finally:

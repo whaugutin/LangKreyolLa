@@ -388,3 +388,19 @@ def test_importing_the_module_does_not_import_torch():
 
     assert "pocket_tts" not in sys.modules
     assert "torch" not in sys.modules
+
+
+# --- config encoding (pocket-tts reads YAML with the default encoding) -------------------------
+
+
+def test_ascii_config_survives_a_cp1252_reader(tmp_path):
+    yaml = pytest.importorskip("yaml")  # only installed with the optional voice extra
+    template = (
+        "weights_path: @MODEL_DIR@/model.safetensors\n"
+        "replace_characters:\n  '“': ''\n  '«': ''\n  '’': \"'\"\n"
+    )
+    text = synthesizer.ascii_config(template, tmp_path)
+    assert text.isascii()
+    config = yaml.safe_load(text.encode("ascii").decode("cp1252"))
+    assert config["weights_path"] == f"{tmp_path.resolve().as_posix()}/model.safetensors"
+    assert config["replace_characters"] == {"“": "", "«": "", "’": "'"}
